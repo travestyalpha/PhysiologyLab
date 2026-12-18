@@ -323,7 +323,9 @@ void APhysiologyLabGameMode::Contact(FSubject& Subject, FName Bone, double Speed
     Subject.ContactSpeed = Speed;
     StartLabCase(*Subject.Body, Scenario);
     const int32 Patient = &Subject == &Subjects[0] ? 0 : 1;
-    SampleMonitor(Patient, true, false, CaseIndex == 1);
+    // The scenario initializes the patient's clinical clock here. Start a new
+    // segment and acquire the first fitted instrument readings after onset.
+    SampleMonitor(Patient, true, false, true);
     Monitor.Mark(Patient, CaseIndex == 1 ? TEXT("Exposure") : TEXT("Incident"));
     UE_LOG(LogTemp, Display, TEXT("Incident %d | %s | contact %.3f s | %s | %.2f m/s | %d findings"),
         CaseIndex, *Subject.Actor->GetName(), SceneSeconds, *Bone.ToString(), Speed, Scenario.Injuries.Num());

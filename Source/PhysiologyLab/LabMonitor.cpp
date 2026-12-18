@@ -324,7 +324,7 @@ namespace LabMonitor
             Pt.Sources[Id] = Kind;
             const bool bTimed = Kind == ESource::Cuff || Kind == ESource::Probe;
             if (Kind == ESource::Sensor || (Kind == ESource::Manual && bManual)
-                || (bTimed && (bManual || Kind != Previous || T >= Track.Next[Id])))
+                || (bTimed && (bManual || bNewSegment || Kind != Previous || T >= Track.Next[Id])))
             {
                 Pt.Observed |= Bit(Id);
                 Track.Next[Id] = T + Interval;
@@ -343,6 +343,20 @@ namespace LabMonitor
             else { High = Mid; }
         }
         return Low - 1;
+    }
+
+    int32 FMonitor::FirstInWindow(int32 Patient, double Left) const
+    {
+        // Include every observation at the left edge, even when the clock was paused.
+        const auto& Points = Tracks[Patient].Points;
+        int32 Low = 0, High = Frozen >= 0 ? FrozenSize[Patient] : Points.Num();
+        while (Low < High)
+        {
+            const int32 Mid = (Low+High)/2;
+            if (Points[Mid].Seconds < Left) { Low = Mid + 1; }
+            else { High = Mid; }
+        }
+        return Low;
     }
 
     // All view and export callers use this projection. Raw values stay private to the recorder.

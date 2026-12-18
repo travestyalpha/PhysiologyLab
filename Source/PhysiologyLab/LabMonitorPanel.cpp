@@ -43,7 +43,7 @@ namespace MonitorUI
 
     FString Age(double T)
     {
-        return T < 60 ? FString::Printf(TEXT("%.0f s"), T) : Time(T);
+        return T < 60 ? FString::Printf(TEXT("%d s"), FMath::FloorToInt(T)) : Time(T);
     }
 
     FString Detail(const FReading& R)
@@ -196,8 +196,7 @@ public:
         {
             const int32 Who = J==0 ? P : 1-P;
             FSpan& Span=Spans[J];
-            Span={FMath::Max(0,M.AtOrBefore(Who,Range.Left)),M.AtOrBefore(Who,Range.Right),Who};
-            if (Span.Index<=Span.End && M.Stamp(Who,Span.Index)<Range.Left) { ++Span.Index; }
+            Span={M.FirstInWindow(Who,Range.Left),M.AtOrBefore(Who,Range.Right),Who};
             for (int32 I=Span.Index; I<=Span.End; ++I)
             {
                 double V; ESource Kind; bool Gap;

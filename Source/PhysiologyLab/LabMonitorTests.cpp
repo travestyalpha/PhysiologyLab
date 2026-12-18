@@ -96,18 +96,34 @@ bool FMonitorEquipmentTest::RunTest(const FString&)
     M.SetProfile(Ambulance);
     M.Capture(0,Body,V);
     M.Capture(1,Body,V);
-    Body.SimulatedSeconds=20;
+    M.Capture(1,Body,V,true);
+    TestEqual(TEXT("Left edge includes the first of two simultaneous readings"),M.FirstInWindow(1,0),0);
+    TestEqual(TEXT("Cursor uses the latest simultaneous state"),M.AtOrBefore(1,0),1);
+    double CuffValue; ESource CuffSource; bool CuffGap;
+    TestTrue(TEXT("Initial cuff point remains visible in the plot"),M.Sample(1,M.FirstInWindow(1,0),Systolic,CuffValue,CuffSource,CuffGap)
+        && CuffValue==M.Read(1,Systolic,0).Value);
+    V.DiastolicMmHg=64;
+    M.Capture(1,Body,V,true,false,true);
+    TestTrue(TEXT("New case obtains fitted readings at onset"),M.Read(1,Diastolic,0).Value==64);
+    Body.SimulatedSeconds=5;
+    for(int32 I=0; I<3; ++I)
+    {
+        M.Capture(0,Body,V);
+        M.Capture(1,Body,V);
+        Body.SimulatedSeconds+=5;
+    }
     V.SystolicMmHg=95;
     V.PulseBpm=90;
     M.SetConnected(0,Bit(Pulse),false);
     M.Capture(0,Body,V);
     M.Capture(1,Body,V);
     const auto Old=M.Read(0,Pulse,20);
-    TestTrue(TEXT("Disconnected pulse has age"),Old.bValid && Old.Value==72 && Old.Status==ESource::Offline && Old.Age==20);
+    // Pulse was sampled at t=15. The cuff was last sampled at t=0.
+    TestTrue(TEXT("Pulse at t=15 is five seconds old at t=20"),Old.bValid && Old.Value==72 && Old.Status==ESource::Offline && Old.Age==5);
     TestTrue(TEXT("Other patient remains live"),M.Read(1,Pulse,20).Value==90);
     TestTrue(TEXT("Intermittent cuff does not invent samples"),M.Read(0,Systolic,20).Value==120 && M.Read(0,Systolic,20).Age==20);
     double Value; ESource Source; bool Gap;
-    TestFalse(TEXT("Disconnected sample unavailable to plot"),M.Sample(0,1,Pulse,Value,Source,Gap));
+    TestFalse(TEXT("Disconnected sample unavailable to plot"),M.Sample(0,M.AtOrBefore(0,20),Pulse,Value,Source,Gap));
     M.SetConnected(0,Bit(Pulse),true);
     Body.SimulatedSeconds=60;
     V.PulseBpm=0;

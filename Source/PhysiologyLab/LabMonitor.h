@@ -112,6 +112,7 @@ namespace LabMonitor
         int32 Num(int32 Patient) const { return Tracks[Patient].Points.Num(); }
         double Stamp(int32 Patient, int32 Index) const { return Tracks[Patient].Points[Index].Seconds; }
         int32 AtOrBefore(int32 Patient, double At) const;
+        int32 FirstInWindow(int32 Patient, double Left) const;
         bool Sample(int32 Patient, int32 Index, int32 Id, double& Value, ESource& Kind, bool& bBreak) const;
         FReading Read(int32 Patient, int32 Id, double At) const;
         const TArray<FEvent>& Events(int32 Patient) const { return Tracks[Patient].Marks; }
