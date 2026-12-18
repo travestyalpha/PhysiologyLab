@@ -41,7 +41,7 @@ $logs = Join-Path $root 'Saved\Logs'
 New-Item -ItemType Directory -Path $logs -Force | Out-Null
 Push-Location -LiteralPath $root
 try {
-    & $build PhysiologyLabEditor Win64 Development "-Project=$project" -gather -NoHotReloadFromIDE -NoHotReload -NoUBA -NoXGE -MaxParallelActions=4 "-UBARootDir=$root\Saved\LocalBuild" "-Log=$logs\LabBuild.log"
+    & $build PhysiologyLabEditor Win64 Development "-Project=$project" -NoUBTMakefiles -NoHotReloadFromIDE -NoHotReload -NoUBA -NoXGE -MaxParallelActions=4 "-UBARootDir=$root\Saved\LocalBuild" "-Log=$logs\LabBuild.log"
     if ($LASTEXITCODE -ne 0) { throw 'Editor build failed. Check Saved\Logs\LabBuild.log.' }
     $flags = @('-nullrhi','-unattended','-nop4','-nosound','-nosplash','-NoLiveCoding')
     & $editor $project '-run=pythonscript' "-script=$PSScriptRoot\materials.py" '-EnablePlugins=PythonScriptPlugin,EditorScriptingUtilities' @flags "-AbsLog=$logs\LabMaterials.log"
@@ -51,10 +51,10 @@ try {
     }
     if ($Test) {
         $log = Join-Path $logs 'LabTests.log'
-        & $editor $project @flags '-ExecCmds=Automation RunTests HumanPhysiology.Incidents+PhysiologyLab.Comparison+PhysiologyLab.Monitor' '-TestExit=Automation Test Queue Empty' "-AbsLog=$log"
+        & $editor $project @flags '-ExecCmds=Automation RunTests HumanPhysiology.Incidents+PhysiologyLab.Comparison+PhysiologyLab.Monitor+PhysiologyLab.Trial' '-TestExit=Automation Test Queue Empty' "-AbsLog=$log"
         if ($LASTEXITCODE -ne 0) { throw "Unreal test runner failed. See $log" }
         $results = Select-String -LiteralPath $log -SimpleMatch 'Test Completed. Result='
-        if (@($results).Count -lt 12 -or @($results | Where-Object { $_.Line -match 'PhysiologyLab\.Monitor\.' }).Count -lt 5 -or ($results | Where-Object { $_.Line -notmatch 'Result=\{Success\}' }) -or !(Select-String -LiteralPath $log -SimpleMatch 'Automation Test Queue Empty')) {
+        if (@($results).Count -lt 17 -or @($results | Where-Object { $_.Line -match 'PhysiologyLab\.Monitor\.' }).Count -lt 5 -or @($results | Where-Object { $_.Line -match 'PhysiologyLab\.Trial\.' }).Count -lt 5 -or ($results | Where-Object { $_.Line -notmatch 'Result=\{Success\}' }) -or !(Select-String -LiteralPath $log -SimpleMatch 'Automation Test Queue Empty')) {
             throw "Incomplete or failed test suite. See $log"
         }
         Write-Host "$(@($results).Count) automation tests passed."

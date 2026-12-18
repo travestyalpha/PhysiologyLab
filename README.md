@@ -1,5 +1,7 @@
 # PhysiologyLab
 
+**M2 trial reports** · [Try a timed trial and compare response delays](Trials.md). Review recorded observations, replay a saved trend and open the printable local report from **Saved trials**.
+
 A Windows Unreal Engine 5.8.4 lab for comparing two simulated patients. Run the same incident with Manny and Quinn, send a responder to Quinn and inspect the changes over time. The [HumanPhysiology plugin](Plugins/HumanPhysiology) is the reusable part. The [lab](Source/PhysiologyLab) supplies scenes, controls, a responder and injury visualization.
 
 **M1 · [Graphical patient monitor](Monitor.md).** Compare synchronized vital trends, review readings, select equipment and save a custom channel layout. The cases use authored injuries and provisional response curves. Neither injury predictions nor care outcomes have clinical validation. Keep real patient care and competency decisions outside this prototype.
@@ -39,6 +41,6 @@ Copy `Plugins/HumanPhysiology` from a source checkout into the Plugins directory
 
 ## Checks and contributions
 
-The suite includes [three component tests](Plugins/HumanPhysiology/Source/HumanPhysiology/Private/Tests/HumanPhysiologyTests.cpp), [four comparison tests](Source/PhysiologyLab/PhysiologyLabTests.cpp) and [five monitor tests](Source/PhysiologyLab/LabMonitorTests.cpp). Setup runs all three groups. They check software behaviour. Independent real-world comparisons remain future work.
+The suite includes [three component tests](Plugins/HumanPhysiology/Source/HumanPhysiology/Private/Tests/HumanPhysiologyTests.cpp), [four comparison tests](Source/PhysiologyLab/PhysiologyLabTests.cpp), [five monitor tests](Source/PhysiologyLab/LabMonitorTests.cpp) and [five trial tests](Source/PhysiologyLab/LabTrialTests.cpp). Setup runs all four groups. They check software behaviour. Independent real-world comparisons remain future work.
 
 Keep generated and vendor files out of commits. Setup creates a local, ignored `Config/DefaultEngine.ini` because Unreal can add device credentials at startup. Edit the [clean map template](Setup/DefaultEngine.ini.example) for shared defaults. Existing local settings are preserved on reruns. Include the incident, settings, build version and reproducible steps with a bug report. Use synthetic cases only.

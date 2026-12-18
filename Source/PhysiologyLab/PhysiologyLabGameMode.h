@@ -4,6 +4,7 @@
 #include "GameFramework/PlayerController.h"
 #include "PhysiologyLabCases.h"
 #include "LabMonitor.h"
+#include "LabTrial.h"
 #include "PhysiologyLabGameMode.generated.h"
 
 class ACameraActor;
@@ -86,6 +87,26 @@ private:
     TSharedPtr<SWidget> Overlay;
     TSharedPtr<SScrollBox> Readout;
     LabMonitor::FMonitor Monitor;
+    LabTrial::FRun Trial, Branch;
+    UPROPERTY() TObjectPtr<UHumanPhysiologyComponent> FirstDispatch;
+    int32 TrialMinutes = 0, AuditStart = 0;
+    double Elapsed[2] = {};
+    double OtherDelay = 300;
+    bool bDebrief = false, bViewBranch = false;
+    FString ReviewText, LastKit[2];
+    FLabSettings TrialSettings;
+    bool BeginTrial();
+    bool ResetTrial();
+    void TrialStep(int32 Index, double Seconds);
+    void CheckEndpoint();
+    void CloseTrial(LabTrial::EStatus Status, const FString& Reason);
+    void TrialEvent(int32 Patient, const FString& Text, bool bPrivate = false);
+    void ShowReview(bool bBranch);
+    void BranchTrial();
+    LabTrial::FRun& Reviewed() { return bViewBranch ? Branch : Trial; }
+    bool NeedsSave() const { return (Trial.Closed() && !Trial.bSaved) || (Branch.Closed() && !Branch.bSaved); }
+    TSharedRef<SWidget> BuildDebrief();
+    void TrialSmoke();
     bool bShowMonitor = true;
     bool bShowRecords = true;
     static constexpr double MonitorWidth = 460;

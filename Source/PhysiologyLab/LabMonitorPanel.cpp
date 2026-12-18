@@ -567,7 +567,7 @@ private:
         ];
         Scroll->AddSlot().Padding(0,0,8,15)[Key(Live([this]{return FString::Printf(TEXT("Cuff and probe interval   /   %d seconds"),M->Interval);}),[this]{
             M->SetInterval(M->Interval==60 ? 300 : M->Interval==300 ? 15 : 60);
-            for (int32 I=0; I<2; ++I) {M->Mark(I,TEXT("Interval"));}
+            for (int32 I=0; I<2; ++I) { Lab->SampleMonitor(I); M->Mark(I,TEXT("Interval")); }
         })];
         for (int32 Id : TArray<int32>{Pulse,Temperature,Systolic,Breathing,Awareness})
         {

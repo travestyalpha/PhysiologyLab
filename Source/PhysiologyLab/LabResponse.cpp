@@ -36,17 +36,27 @@ namespace
 
 bool APhysiologyLabGameMode::CanTreat() const
 {
-    return Subjects[1].bContact && SceneSeconds >= Subjects[1].ContactTime + 2.5 && !bResponding;
+    return Trial.Active() && Subjects[0].bContact && Subjects[1].bContact &&
+        SceneSeconds >= Subjects[1].ContactTime + 2.5 && !bResponding;
 }
 
 void APhysiologyLabGameMode::Dispatch(ELabCareStage Stage)
 {
     if (!CanTreat()) { return; }
     const FHumanBodyState Body = Subjects[1].Body->GetBodyState();
+    TrialEvent(1,FString::Printf(TEXT("%s requested / %.0f s delay"),LabTrial::Team(Stage),ResponseDelay));
     if (Body.bDead)
     {
         CareFeedback = TEXT("Quinn has died. Replay the incident to try earlier care.");
         return;
+    }
+    if (!Trial.Learner() && !FirstDispatch)
+    {
+        FirstDispatch = DuplicateObject<UHumanPhysiologyComponent>(Subjects[1].Body,GetTransientPackage());
+        Trial.DispatchState = Body;
+        Trial.Delay = ResponseDelay;
+        Trial.Stage = Stage;
+        OtherDelay = ResponseDelay==0 ? 300 : 0;
     }
     if (Selected != 1) { Select(1); }
     CareStage = Stage;
@@ -78,8 +88,11 @@ void APhysiologyLabGameMode::Dispatch(ELabCareStage Stage)
     {
         // Both matched patients experience the same time before the team arrives.
         AdvancePair(ResponseDelay);
+        CheckEndpoint();
+        if (!Trial.Active()) { return; }
         Monitor.Mark(1, TEXT("Arrival"));
     }
+    TrialEvent(1,TEXT("Responder animation started"));
     AnimateMedic(0.0);
     Run(true);
 }
@@ -147,11 +160,14 @@ void APhysiologyLabGameMode::FinishCare()
     const FHumanBodyState Before = Patient.GetBodyState();
     if (Before.bDead)
     {
+        TrialEvent(1,TEXT("No intervention / terminal state"),true);
         CareFeedback = TEXT("Quinn died before care could take effect. Try a shorter response delay.");
         Run(false);
         return;
     }
     const int32 Changes = ApplyLabCare(Patient, CareStage);
+    TrialEvent(1,FString(LabTrial::Team(CareStage))+TEXT(" / assessment finished"));
+    TrialEvent(1,FString::Printf(TEXT("Model interventions / %d"),Changes),true);
     SampleMonitor(1);
     Monitor.Mark(1, TEXT("Care"));
     const auto After = Patient.GetBodyState();

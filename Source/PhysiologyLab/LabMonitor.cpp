@@ -283,14 +283,14 @@ namespace LabMonitor
         Cursor = -1;
     }
 
-    void FMonitor::Capture(int32 Patient, const FHumanBodyState& Body, const FHumanVitals& Vitals,
+    bool FMonitor::Capture(int32 Patient, const FHumanBodyState& Body, const FHumanVitals& Vitals,
         bool bForce, bool bManual, bool bGap)
     {
         FTrack& Track = Tracks[Patient];
         auto& Points = Track.Points;
         const double T = Body.SimulatedSeconds;
         if (!Points.IsEmpty() && (T < Last(Patient) || (!bForce && !bManual &&
-            (T==Last(Patient) || (!Body.bDead && T-Last(Patient) < 0.4999))))) { return; }
+            (T==Last(Patient) || (!Body.bDead && T-Last(Patient) < 0.4999))))) { return false; }
         if (Points.Num() >= 32768)
         {
             Points.RemoveAt(0, 2048, EAllowShrinking::No);
@@ -330,6 +330,7 @@ namespace LabMonitor
                 Track.Next[Id] = T + Interval;
             }
         }
+        return true;
     }
 
     int32 FMonitor::AtOrBefore(int32 Patient, double At) const

@@ -391,10 +391,31 @@ TSharedRef<SWidget> APhysiologyLabGameMode::BuildOverlay()
             + SWrapBox::Slot().Padding(0, 0, 5, 2)
             [
                 Action(Live([this]{ return FString(bAutoMedic ? TEXT("Auto medic on") : TEXT("Auto medic off")); }),
-                    [this]{ bAutoMedic = !bAutoMedic; })
+                    [this]{ bAutoMedic = !bAutoMedic; TrialEvent(-1,bAutoMedic?TEXT("Auto medic on"):TEXT("Auto medic off")); })
             ]
         ];
+    TSharedRef<SWrapBox> TrialBar = SNew(SWrapBox).UseAllottedSize(true);
+    TrialBar->AddSlot().Padding(0,0,6,4)[Action(Live([this]{
+        if (Trial.Closed()) { return FString(TEXT("Debrief")); }
+        if (Trial.Active() && !TrialMinutes) { return FString(CanTreat() ? TEXT("Finish handoff") : TEXT("Handoff after onset")); }
+        if (Trial.Active()) { return TEXT("Remaining  ")+LabMonitor::Time(TrialMinutes*60.0-FMath::Min(Elapsed[0],Elapsed[1])); }
+        return FString(TEXT("Endpoint   /   "))+ (TrialMinutes ? FString::Printf(TEXT("%d min"),TrialMinutes) : FString(TEXT("Handoff")));
+    }),[this]{
+        if (Trial.Closed()) { ShowReview(false); }
+        else if (!Trial.Active()) { TrialMinutes=TrialMinutes==0?10:TrialMinutes==10?60:TrialMinutes==60?1440:0; }
+        else if (!TrialMinutes && CanTreat()) { CloseTrial(LabTrial::EStatus::Completed,TEXT("Manual handoff.")); }
+    },true)];
+    TrialBar->AddSlot().Padding(0,0,6,4)[SNew(SBox).Visibility_Lambda([this]{
+        return Trial.Active()?EVisibility::Visible:EVisibility::Collapsed;
+    })[Action(Static(TEXT("Stop trial")),[this]{ CloseTrial(LabTrial::EStatus::Stopped,TEXT("Stopped by operator.")); })]];
+    TrialBar->AddSlot().Padding(0,0,6,4)[Action(Static(TEXT("Saved trials")),[this]{
+        const auto Audience = Monitor.Restricted()?LabMonitor::EAccess::Learner:Monitor.GetAccess();
+        const FString Index = LabTrial::History(LabTrial::Root(),Audience);
+        if (!Index.IsEmpty()) { FPlatformProcess::LaunchFileInDefaultExternalApplication(*Index); }
+        else { Monitor.Notice=TEXT("Could not create the local trial list. Check folder access."); }
+    })];
     TSharedRef<SVerticalBox> Transport = SNew(SVerticalBox)
+        + SVerticalBox::Slot().AutoHeight()[TrialBar]
         + SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 5)
         [
             Copy(Static(TEXT("Drag to orbit    ·    Wheel to zoom    ·    Right-drag to pan")), 10, Cool)
@@ -404,8 +425,8 @@ TSharedRef<SWidget> APhysiologyLabGameMode::BuildOverlay()
             SNew(SWrapBox).UseAllottedSize(true)
             + SWrapBox::Slot().Padding(0, 0, 6, 3)
             [
-                Action(Live([this]{ return FString(bRunning ? TEXT("Pause") : bStarted ? TEXT("Resume") : TEXT("Play")); }),
-                    [this]{ Run(!bRunning); }, true)
+                Action(Live([this]{ return FString(Trial.Closed() ? TEXT("New trial") : bRunning ? TEXT("Pause") : bStarted ? TEXT("Resume") : TEXT("Play")); }),
+                    [this]{ if (Trial.Closed()) { Replay(); } else { Run(!bRunning); } }, true)
             ]
             + SWrapBox::Slot().Padding(0, 0, 6, 3)[Action(Static(TEXT("Replay")), [this]{ Replay(); })]
             + SWrapBox::Slot().Padding(0, 0, 6, 3)[Action(Static(TEXT("Reset")), [this]{ LoadCase(CaseIndex); })]
@@ -492,15 +513,17 @@ TSharedRef<SWidget> APhysiologyLabGameMode::BuildOverlay()
             [
                 SNew(SWrapBox).UseAllottedSize(true)
                 + SWrapBox::Slot().Padding(0, 0, 4, 4)[Action(Live([this]{ return FString::Printf(TEXT("Delay %.0f min"), ResponseDelay / 60); }),
-                    [this]{ ResponseDelay = ResponseDelay == 0 ? 300 : ResponseDelay == 300 ? 1200 : ResponseDelay == 1200 ? 3600 : 0; })]
+                    [this]{ ResponseDelay = ResponseDelay == 0 ? 300 : ResponseDelay == 300 ? 1200 : ResponseDelay == 1200 ? 3600 : 0;
+                        TrialEvent(1,FString::Printf(TEXT("Set delay %.0f s"),ResponseDelay)); })]
                 + SWrapBox::Slot().Padding(0, 0, 4, 4)[Action(Live([this]{ return FString::Printf(TEXT("Clock %.0f×"), ClinicalRate); }),
-                    [this]{ ClinicalRate = ClinicalRate == 1.0 ? 60.0 : 1.0; })]
+                    [this]{ ClinicalRate = ClinicalRate == 1.0 ? 60.0 : 1.0;
+                        TrialEvent(-1,FString::Printf(TEXT("Clock %.0fx"),ClinicalRate)); })]
                 + SWrapBox::Slot().Padding(0, 0, 4, 4)[Action(Static(TEXT("+10 m")), [this]{ StepTime(600); })]
                 + SWrapBox::Slot().Padding(0, 0, 4, 4)[Action(Static(TEXT("+1 h")), [this]{ StepTime(3600); })]
                 + SWrapBox::Slot().Padding(0, 0, 4, 4)[Action(Static(TEXT("+1 d")), [this]{ StepTime(86400); })]
             ]
         ];
-    return SNew(SHorizontalBox)
+    TSharedRef<SHorizontalBox> Workspace = SNew(SHorizontalBox)
         + SHorizontalBox::Slot().FillWidth(1)
         [
             SNew(SOverlay)
@@ -516,5 +539,70 @@ TSharedRef<SWidget> APhysiologyLabGameMode::BuildOverlay()
         [
             SNew(SBox).WidthOverride(RecordWidth)
             .Visibility_Lambda([this]{ return bShowRecords ? EVisibility::Visible : EVisibility::Collapsed; })[Panel(Report, FMargin(15, 14))]
+        ];
+    return SNew(SOverlay)
+        + SOverlay::Slot()[Workspace]
+        + SOverlay::Slot()[BuildDebrief()];
+}
+
+TSharedRef<SWidget> APhysiologyLabGameMode::BuildDebrief()
+{
+    const auto Live=[](TFunction<FString()> Value)
+    {
+        return TAttribute<FText>::CreateLambda([Value=MoveTemp(Value)]{ return FText::FromString(Value()); });
+    };
+    const auto Visible=[](bool On){return On?EVisibility::Visible:EVisibility::Collapsed;};
+    auto Details=SNew(SScrollBox)
+        + SScrollBox::Slot().Padding(0,0,18,12)[Copy(Live([this]{return ReviewText;}),12)];
+    auto BranchBar=SNew(SWrapBox).UseAllottedSize(true)
+        + SWrapBox::Slot().Padding(0,0,10,5).VAlign(VAlign_Center)[Copy(Live([this]{
+            return FString::Printf(TEXT("QUINN    /    %s    /    First dispatch %.0f min    /    Compare 70 min"),LabTrial::Team(Trial.Stage),Trial.Delay/60);
+        }),10,Mint,true)]
+        + SWrapBox::Slot().Padding(0,0,6,5)[Action(Live([this]{return FString::Printf(TEXT("Other delay   %.0f min"),OtherDelay/60);}),[this]{
+            do { OtherDelay=OtherDelay==0?300:OtherDelay==300?1200:OtherDelay==1200?3600:0; } while (OtherDelay==Trial.Delay);
+        })]
+        + SWrapBox::Slot().Padding(0,0,6,5)[Action(FText::FromString(TEXT("Compare delays")),[this,Details]{ BranchTrial(); Details->ScrollToStart(); },true)];
+    BranchBar->SetVisibility(TAttribute<EVisibility>::CreateLambda([this,Visible]{
+        return Visible(!bViewBranch && FirstDispatch && Trial.bSaved && !Monitor.Restricted() && Trial.Status==LabTrial::EStatus::Completed);
+    }));
+    auto Buttons=SNew(SWrapBox).UseAllottedSize(true)
+        + SWrapBox::Slot().Padding(0,0,8,4)[SNew(SBox).Visibility_Lambda([this,Visible]{return Visible(Reviewed().bSaved);})
+            [Action(FText::FromString(TEXT("Open report + replay")),[this]{
+                const FString Path=Reviewed().Bundle(Monitor.Restricted())/TEXT("report.html");
+                FPlatformProcess::LaunchFileInDefaultExternalApplication(*Path);
+            },true)]]
+        + SWrapBox::Slot().Padding(0,0,8,4)[SNew(SBox).Visibility_Lambda([this,Visible]{return Visible(Reviewed().bSaved);})
+            [Action(FText::FromString(TEXT("Show files")),[this]{ FPlatformProcess::ExploreFolder(*Reviewed().Bundle(Monitor.Restricted())); })]]
+        + SWrapBox::Slot().Padding(0,0,8,4)[SNew(SBox).Visibility_Lambda([this,Visible]{return Visible(NeedsSave());})
+            [Action(FText::FromString(TEXT("Retry save")),[this]{ Reviewed().Save(); },true)]]
+        + SWrapBox::Slot().Padding(0,0,8,4)[SNew(SBox).Visibility_Lambda([this,Visible]{return Visible(bViewBranch && !NeedsSave());})
+            [Action(FText::FromString(TEXT("Original trial")),[this,Details]{ShowReview(false);Details->ScrollToStart();})]]
+        + SWrapBox::Slot().Padding(0,0,8,4)[SNew(SBox).Visibility_Lambda([this,Visible]{return Visible(!NeedsSave());})
+            [Action(FText::FromString(TEXT("Back to lab")),[this,Details]{ bDebrief=false; Details->ScrollToStart(); })]]
+        + SWrapBox::Slot().Padding(0,0,8,4)[SNew(SBox).Visibility_Lambda([this,Visible]{return Visible(!NeedsSave());})
+            [Action(FText::FromString(TEXT("New setup")),[this,Details]{ Details->ScrollToStart(); LoadCase(CaseIndex); })]];
+    return SNew(SBorder).Visibility_Lambda([this,Visible]{return Visible(bDebrief);})
+        .BorderImage(FCoreStyle::Get().GetBrush(TEXT("WhiteBrush"))).BorderBackgroundColor(FLinearColor(0.004f,0.009f,0.016f,0.78f))
+        .Padding(32).HAlign(HAlign_Center).VAlign(VAlign_Fill)
+        [
+            SNew(SBox).WidthOverride(1030)
+            [
+                Panel(SNew(SVerticalBox)
+                + SVerticalBox::Slot().AutoHeight().Padding(0,0,0,8)[Copy(Live([this]{
+                    return FString::Printf(TEXT("%s    /    %s    /    %s"),bViewBranch?TEXT("DELAY COMPARISON"):TEXT("TRIAL DEBRIEF"),
+                        LabTrial::StatusName(Reviewed().Status),*Reviewed().Id.Left(10));
+                }),11,Mint,true)]
+                + SVerticalBox::Slot().AutoHeight().Padding(0,0,0,6)[Copy(Live([this]{
+                    return FString(Scenario.Name)+TEXT("    /    ")+Reviewed().Environment;
+                }),19,Paper,true)]
+                + SVerticalBox::Slot().AutoHeight().Padding(0,0,0,14)[Copy(Live([this]{
+                    return Monitor.Restricted()?FString(TEXT("Observation record    /    Only measured values are included.")):
+                        FString(TEXT("Simulation estimates    /    No clinical validation    /    Replay uses recorded samples."));
+                }),11,Cool)]
+                + SVerticalBox::Slot().FillHeight(1)[Details]
+                + SVerticalBox::Slot().AutoHeight().Padding(0,12,0,5)[BranchBar]
+                + SVerticalBox::Slot().AutoHeight().Padding(0,4,0,8)[Copy(Live([this]{return Reviewed().SaveError;}),12,Alarm,true)]
+                + SVerticalBox::Slot().AutoHeight()[Buttons],FMargin(30,24))
+            ]
         ];
 }

@@ -34,6 +34,8 @@ void APhysiologyLabGameMode::StartPlay()
     BuildStage();
     CreateMannequins();
     Monitor.Initialize();
+    const int32 Recovered = LabTrial::Recover(LabTrial::Root(),Monitor.GetAccess());
+    if (Recovered) { UE_LOG(LogTemp,Display,TEXT("Recovered %d interrupted lab runs"),Recovered); }
     LoadCase(0);
     ConnectViewport();
     UE_LOG(LogTemp, Display, TEXT("Physiology Lab ready: %d scenarios, Manny and Quinn"), GetLabCases().Num());
@@ -55,6 +57,8 @@ void APhysiologyLabGameMode::ConnectViewport()
 
 void APhysiologyLabGameMode::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
+    if (Trial.Active()) { CloseTrial(LabTrial::EStatus::Interrupted,TEXT("Session closed before the endpoint.")); }
+    if (NeedsSave()) { UE_LOG(LogTemp,Warning,TEXT("Lab report pending. Check local storage.")); }
     if (Overlay && GetWorld()->GetGameViewport())
     {
         GetWorld()->GetGameViewport()->RemoveViewportWidgetContent(Overlay.ToSharedRef());
@@ -67,6 +71,8 @@ void APhysiologyLabGameMode::EndPlay(const EEndPlayReason::Type EndPlayReason)
 
 void APhysiologyLabGameMode::Run(bool bPlay)
 {
+    if (bPlay && Trial.Closed()) { ShowReview(false); return; }
+    if (bPlay && !bStarted && !BeginTrial()) { return; }
     bStarted |= bPlay;
     bRunning = bPlay;
     UGameplayStatics::SetGamePaused(this, !bPlay && bStarted);
@@ -81,6 +87,7 @@ void APhysiologyLabGameMode::Replay()
 
 void APhysiologyLabGameMode::LoadCase(int32 Index)
 {
+    if (!ResetTrial()) { return; }
     ResetMonitor();
     CaseIndex = Index;
     SceneSeconds = 0.0;
@@ -141,21 +148,22 @@ void APhysiologyLabGameMode::Tick(float DeltaSeconds)
             {
                 const bool bSettled = SceneSeconds >= Subject.ContactTime + 2.5;
                 const double Rate = bSettled && !bResponding ? ClinicalRate : 1.0;
-                Subject.Body->AdvanceSimulation(DeltaSeconds * Rate);
-                SampleMonitor(&Subject == &Subjects[0] ? 0 : 1, false);
+                TrialStep(&Subject == &Subjects[0] ? 0 : 1,DeltaSeconds*Rate);
             }
         }
-        if (bAutoMedic && !bAutoSent && CanTreat())
+        CheckEndpoint();
+        if (bRunning && bAutoMedic && !bAutoSent && CanTreat())
         {
             bAutoSent = true;
             Dispatch(ELabCareStage::Paramedic);
         }
-        if (bResponding) { AnimateMedic(DeltaSeconds); }
+        if (bRunning && bResponding) { AnimateMedic(DeltaSeconds); }
         RefreshPatients();
     }
     AimCamera();
     UpdateGlows();
 #if WITH_DEV_AUTOMATION_TESTS
+    if (FParse::Param(FCommandLine::Get(),TEXT("TrialSmoke"))) { TrialSmoke(); }
     if (FParse::Param(FCommandLine::Get(), TEXT("MonitorSmoke")) &&
         !FParse::Param(FCommandLine::Get(), TEXT("LabLearner")) &&
         !FParse::Param(FCommandLine::Get(), TEXT("LabInstructor"))) { MonitorSmoke(); }
@@ -204,15 +212,31 @@ void APhysiologyLabGameMode::StepTime(double Seconds)
 {
     if (!CanTreat()) { return; }
     Run(false);
+    const double Before=Elapsed[1];
     AdvancePair(Seconds);
+    TrialEvent(-1,FString::Printf(TEXT("Time jump / %.2f s advanced / %.0f s requested"),Elapsed[1]-Before,Seconds));
     for (int32 I=0; I<2; ++I) { Monitor.Mark(I, TEXT("Time jump")); }
+    CheckEndpoint();
     RefreshPatients();
 }
 
 void APhysiologyLabGameMode::SampleMonitor(int32 Index, bool bForce, bool bCheck, bool bGap)
 {
     const auto* Body = Subjects[Index].Body;
-    Monitor.Capture(Index, Body->GetBodyState(), Body->GetVitals(), bForce, bCheck, bGap);
+    if (Monitor.Capture(Index, Body->GetBodyState(), Body->GetVitals(), bForce, bCheck, bGap) && Trial.Active())
+    {
+        Trial.Sample(Index,Monitor);
+        if (bCheck) { TrialEvent(Index,TEXT("Manual check"),Monitor.IsInstructor() && !Monitor.Restricted()); }
+        if (bForce)
+        {
+            const FString Kit = LabTrial::Equipment(Monitor,Index);
+            if (Kit!=LastKit[Index])
+            {
+                TrialEvent(Index,Kit,Monitor.IsInstructor() && !Monitor.Restricted());
+                LastKit[Index]=Kit;
+            }
+        }
+    }
 }
 
 void APhysiologyLabGameMode::AdvancePair(double Seconds)
@@ -222,9 +246,9 @@ void APhysiologyLabGameMode::AdvancePair(double Seconds)
     {
         for (int32 I=0; I<2; ++I)
         {
-            Subjects[I].Body->AdvanceSimulation(FMath::Min(Remaining, 5.0));
-            SampleMonitor(I, false);
+            TrialStep(I,FMath::Min(Remaining,5.0));
         }
+        if (Trial.Minutes && FMath::Min(Elapsed[0],Elapsed[1])>=Trial.Minutes*60.0) { break; }
     }
 }
 
@@ -327,6 +351,7 @@ void APhysiologyLabGameMode::Contact(FSubject& Subject, FName Bone, double Speed
     // segment and acquire the first fitted instrument readings after onset.
     SampleMonitor(Patient, true, false, true);
     Monitor.Mark(Patient, CaseIndex == 1 ? TEXT("Exposure") : TEXT("Incident"));
+    TrialEvent(Patient,CaseIndex==1 ? TEXT("Exposure history ends / observation begins") : TEXT("Incident"));
     UE_LOG(LogTemp, Display, TEXT("Incident %d | %s | contact %.3f s | %s | %.2f m/s | %d findings"),
         CaseIndex, *Subject.Actor->GetName(), SceneSeconds, *Bone.ToString(), Speed, Scenario.Injuries.Num());
 }

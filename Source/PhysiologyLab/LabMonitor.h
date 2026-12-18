@@ -103,7 +103,9 @@ namespace LabMonitor
         void SetInterval(int32 Seconds);
         bool Connected(int32 Patient, int32 Id) const;
         void Reset();
-        void Capture(int32 Patient, const FHumanBodyState& Body, const FHumanVitals& Vitals,
+        EAccess GetAccess() const { return Access; }
+        const FPoint& Latest(int32 Patient) const { return Tracks[Patient].Points.Last(); }
+        bool Capture(int32 Patient, const FHumanBodyState& Body, const FHumanVitals& Vitals,
             bool bForce = false, bool bManual = false, bool bGap = false);
         void Mark(int32 Patient, const FString& Label);
         void SetFrozen(double At);
