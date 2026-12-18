@@ -223,6 +223,10 @@ void APhysiologyLabGameMode::CoreSmoke()
             (Kind && !SeenTeam) || Trial.Tracks[0].Samples.IsEmpty() || Trial.Tracks[1].Samples.IsEmpty() ||
             !FMath::IsNearlyEqual(Elapsed[0],Elapsed[1],.001) || !FMath::IsNearlyEqual(Elapsed[0],TrialMinutes*60.,.001))
         {Fail(TEXT("endpoint"));return;}
+        if (Kind==0 && (Trial.Tracks[0].Fall.Hits.IsEmpty() || Trial.Tracks[1].Fall.Hits.IsEmpty() ||
+            Trial.Tracks[0].Fall.bFallback || Trial.Tracks[1].Fall.bFallback ||
+            Trial.Tracks[0].Impulse<=0. || Trial.Tracks[1].Impulse<=0.))
+        {Fail(TEXT("missing impact evidence"));return;}
         if (!ProfileFrame) {CaptureLab(FString::Printf(TEXT("Review%d.png"),RunIndex));}
         if (++ProfileFrame==12)
         {
@@ -231,6 +235,13 @@ void APhysiologyLabGameMode::CoreSmoke()
             Press(EKeys::Escape);
             if (!bLibrary) {Fail(TEXT("library"));return;}
             ProfileFrame=N=0;
+            if (FParse::Param(FCommandLine::Get(),TEXT("CheckFirstFall")))
+            {
+                UE_LOG(LogTemp,Display,TEXT("Both measured contacts verified"));
+                bCoreSmoke=false;
+                FPlatformMisc::RequestExit(false);
+                return;
+            }
             if (++RunIndex==6)
             {
                 UE_LOG(LogTemp,Display,TEXT("All six core checks passed"));

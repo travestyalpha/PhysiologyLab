@@ -2,6 +2,8 @@
 
 #include "HumanPhysiologyComponent.h"
 #include "UnrealClient.h"
+#include "Engine/World.h"
+#include "GameFramework/WorldSettings.h"
 #include "Widgets/Layout/SScrollBox.h"
 
 bool APhysiologyLabGameMode::BeginTrial()
@@ -19,6 +21,13 @@ bool APhysiologyLabGameMode::BeginTrial()
     {
         Trial.Tracks[1].Name=TEXT("Quinn B");
         Trial.Reference=CoreCase;
+        if (CoreCase==0)
+        {
+            // Chaos caps its own delta on a hitch. Keep the trial timeout on the same clock.
+            auto& MaxFrame=GetWorld()->GetWorldSettings()->MaxUndilatedFrameTime;
+            SavedMaxFrameTime=MaxFrame;
+            MaxFrame=MaxFrame>0 ? FMath::Min(MaxFrame,1.f/60.f) : 1.f/60.f;
+        }
         Trial.Objective=CoreCase==0?TEXT("Compare the first contact, peak impulse and surface travel of both falls.") :
             CoreCase==1?TEXT("Compare external loss and rate after a simulated first aid response in lane B.") :
             TEXT("Compare temperature after a simulated first aid response in lane B. Both start after the same exposure.");
@@ -105,6 +114,17 @@ void APhysiologyLabGameMode::CheckEndpoint()
     if (Trial.bOverflow) { CloseTrial(EStatus::Failed,TEXT("Capacity")); }
     else if (Trial.Minutes && FMath::Min(Elapsed[0],Elapsed[1])>=Trial.Minutes*60.0)
     {
+        if (Trial.Reference==0)
+        {
+            for (const auto& Track:Trial.Tracks)
+            {
+                if (Track.Fall.bFallback || Track.Fall.Hits.IsEmpty())
+                {
+                    CloseTrial(EStatus::Failed,TEXT("Missing measured contact. Repeat the fall before comparing surfaces."));
+                    return;
+                }
+            }
+        }
         CloseTrial(EStatus::Completed,bResponding ? TEXT("Observation ended before care finished.") : TEXT("Observation window reached."));
     }
 }
@@ -113,6 +133,7 @@ void APhysiologyLabGameMode::CloseTrial(LabTrial::EStatus Status, const FString&
 {
     if (!Trial.Active()) { return; }
     Run(false);
+    if (Trial.Reference==0) {GetWorld()->GetWorldSettings()->MaxUndilatedFrameTime=SavedMaxFrameTime;}
     for (int32 I=0; I<2; ++I)
     {
         const auto& S=Subjects[I];

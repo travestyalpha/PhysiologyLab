@@ -49,6 +49,7 @@ private:
     friend class ALabPlayerController;
     bool bLibrary=false, bFocusMode=false, bConfirmLeave=false, bFinishRequested=false;
     int32 CoreCase=INDEX_NONE, RecoveredRuns=0;
+    float SavedMaxFrameTime=0;
     int32 Options[3]={0,0,0};
     bool Guided() const {return CoreCase>=0;}
     FString Choice(int32 Index) const;
