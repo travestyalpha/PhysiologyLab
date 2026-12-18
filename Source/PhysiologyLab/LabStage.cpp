@@ -89,7 +89,7 @@ void APhysiologyLabGameMode::BuildStage()
     auto Light = [World](FRotator Angle, float Brightness, bool bShadows)
     {
         auto* Actor = World->SpawnActor<ADirectionalLight>();
-        auto* Source = Actor->GetComponent();
+        auto* Source = Actor->FindComponentByClass<UDirectionalLightComponent>();
         Source->SetMobility(EComponentMobility::Movable);
         Actor->SetActorRotation(Angle);
         Source->SetIntensity(Brightness);
