@@ -12,7 +12,13 @@ struct FLabSettings
 {
     double Height = 2.5;
     ELabSurface Surface = ELabSurface::Concrete;
-    ELabLanding Landing = ELabLanding::Feet;
+    ELabLanding Landing = ELabLanding::LeftSide;
+    double MatCm = 10;
+    bool bPhysics = true;
+    bool bTwin = false;
+    int32 LaneA = 0; // 0 mirrors B, 1 concrete, 2 thin mat, 3 thick mat
+    int32 AuthoredKind = 1; // 0 is the explicit no-injury control
+    int32 AuthoredSite = 3;
     double RoadSpeedKmh = 40.0;
     double ExposureMinutes = 60.0;
     double Intensity = 1.0;
@@ -36,6 +42,9 @@ struct FLabInjury
     double Bleeding;
     double Contamination = 0.0;
     bool bRetainedObject = false;
+    FName EvidenceBone = NAME_None;
+    FVector LocalOffset = FVector::ZeroVector;
+    double InitialLitres = 0;
 };
 
 struct FLabCase
@@ -51,6 +60,7 @@ const TArray<FLabCase>& GetLabCases();
 FLabCase ConfigureLabCase(int32 Index, const FLabSettings& Settings, FLabImpact& Impact, double MassKg);
 FName LabSiteBone(const FLabInjury& Injury);
 FString LabCarePlan(const FHumanBodyState& Body);
+void ApplyLabInjury(UHumanPhysiologyComponent& Patient,const FLabInjury& Injury);
 void StartLabCase(UHumanPhysiologyComponent& Patient, const FLabCase& Scenario);
 int32 ApplyLabCare(UHumanPhysiologyComponent& Patient, ELabCareStage Stage);
 FString DescribeLabCare(const FHumanBodyState& Body, ELabCareStage Stage);

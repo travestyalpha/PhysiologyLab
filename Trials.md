@@ -1,4 +1,4 @@
-# Trial reports · M2
+# Trial reports
 
 The lab records simulated patients. The care model has no clinical or assessment validation. Keep the reports out of real patient care and competency decisions.
 
@@ -35,9 +35,9 @@ The plot uses a solid line for A and a dashed line for B. Points mark intermitte
 
 ## What the comparison holds fixed
 
-The ordinary run compares Manny and Quinn. The delay experiment in the debrief uses two copies of the same Quinn snapshot, a new ID and a link to the parent. Both copies receive the first requested team on identical integration boundaries. Only delay changes. Choices are 0, 5, 20 and 60 minutes. The experiment allows 4.5 seconds for the responder animation, excludes later calls and follows both copies for 70 minutes from dispatch. This is a controlled model experiment. The original live scene has its own frame timing and subsequent decisions.
+The ordinary run compares Manny and Quinn. The [fall experiment](M3.md) also supports two copies of Quinn. The delay experiment in the debrief uses two copies of the same Quinn snapshot, a new ID and a link to the parent. Both copies receive the first requested team on identical integration boundaries. Only delay changes. Choices are 0, 5, 20 and 60 minutes. The experiment allows 4.5 seconds for the responder animation, excludes later calls and follows both copies for 70 minutes from dispatch. This is a controlled model experiment. The original live scene has its own frame timing and subsequent decisions.
 
-Create the comparison before starting another run. Saved reports support recorded trend replay after restart. Loading a saved branch into a new 3D scene remains future work. Seed zero identifies the deterministic authored model with no random draws. The scene solver runs independently. The first solver bone and peak impulse, where available, do not establish which injury occurred. Model calibration and contact-driven injury selection belong to later milestones.
+Create the comparison before starting another run. Saved reports support recorded trend replay after restart. Loading a saved branch into a new 3D scene remains future work. Seed zero identifies the deterministic authored model with no random draws. The scene solver runs independently. In Physics mode, recorded fall contacts feed provisional injury rules. Full fall reports offer a separate **Replay impact** control for joint motion, timing and contact details. The current schema is `physiology.trial/3.0`. Read `channels` for the signal order. The three additional loss channels follow the original fourteen. Older reports keep their embedded viewer.
 
 ## Audience and evidence
 

@@ -24,7 +24,10 @@ namespace LabMonitor
             {TEXT("Pain"), TEXT("%"), 0, 10, Gold},
             {TEXT("Oxygen delivery"), TEXT("index"), 2, 0.1, Blue},
             {TEXT("Walking capacity"), TEXT("%"), 0, 10, Green},
-            {TEXT("Work capacity"), TEXT("%"), 0, 10, Green}
+            {TEXT("Work capacity"), TEXT("%"), 0, 10, Green},
+            {TEXT("Internal loss"), TEXT("L"), 3, 0.1, Lilac},
+            {TEXT("External loss"), TEXT("L"), 3, 0.1, Gold},
+            {TEXT("Initial loss"), TEXT("L"), 3, 0.05, Blue}
         };
         static_assert(UE_ARRAY_COUNT(Labels) == Count);
         return Labels[Id];
@@ -115,6 +118,11 @@ namespace LabMonitor
     {
         TArray<FString> Fields;
         Text.ParseIntoArray(Fields, TEXT(","), false);
+        // M1/M2 layouts keep their old ordering and visibility. New channels start unpinned.
+        if (Fields.Num()==18 && Fields[0]==TEXT("1"))
+        {
+            return Decode(Text+TEXT(",14,15,16"));
+        }
         if (Fields.Num() != Count+4 || Fields[0] != TEXT("1")) { return false; }
         for (const auto& Field : Fields) { if (!Field.IsNumeric() || Field.Len() > 6) { return false; } }
         FLayout Candidate;
@@ -312,6 +320,9 @@ namespace LabMonitor
         Pt.Values[LossRate] = 0;
         for (const auto& Injury : Body.Injuries) { Pt.Values[LossRate] += Injury.BleedingLitresPerHour; }
         Pt.Values[TotalLoss] = Body.TotalBloodLostLitres;
+        Pt.Values[InternalLoss] = Body.InternalLossLitres;
+        Pt.Values[ExternalLoss] = Body.ExternalLossLitres;
+        Pt.Values[InitialLoss] = Body.InitialLossLitres;
         Pt.Values[Perfusion] = Vitals.Perfusion;
         Pt.Values[Pain] = Vitals.Pain * 100;
         Pt.Values[Delivery] = Vitals.OxygenDeliveryIndex;

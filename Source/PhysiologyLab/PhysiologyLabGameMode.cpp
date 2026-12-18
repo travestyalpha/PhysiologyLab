@@ -10,6 +10,7 @@
 #include "Components/StaticMeshComponent.h"
 #include "Engine/GameViewportClient.h"
 #include "Engine/World.h"
+#include "Engine/SkeletalMesh.h"
 #include "GameFramework/PlayerController.h"
 #include "HumanPhysiologyComponent.h"
 #include "Kismet/GameplayStatics.h"
@@ -90,6 +91,8 @@ void APhysiologyLabGameMode::LoadCase(int32 Index)
     if (!ResetTrial()) { return; }
     ResetMonitor();
     CaseIndex = Index;
+    FocusSite=INDEX_NONE;
+    Ground->SetActorLocation(FVector(0,0,Index==0?-70.:0.));
     SceneSeconds = 0.0;
     CareSeconds = 0.0;
     bStarted = bRunning = bResponding = bAutoSent = false;
@@ -105,6 +108,10 @@ void APhysiologyLabGameMode::LoadCase(int32 Index)
         Subject.bReleased = Subject.bContact = false;
         Subject.ContactTime = Subject.MaxImpulse = Subject.ContactSpeed = 0.0;
         Subject.HitBone = NAME_None;
+        Subject.LocalCase=Scenario;
+        Subject.Velocities.Reset();
+        Subject.Pad=nullptr;
+        Subject.BeforePadSpeed=0;
         for (auto& Highlight : Subject.Highlights)
         {
             Highlight.Glow->SetVisibility(false);
@@ -118,6 +125,17 @@ void APhysiologyLabGameMode::LoadCase(int32 Index)
         Mesh->SetAllBodiesSimulatePhysics(false);
         Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
         Mesh->SetAllBodiesPhysicsBlendWeight(0.0f);
+        auto* Asset=(&Subject==&Subjects[1] || (Index==0 && Settings.bTwin))?QuinnAsset.Get():MannyAsset.Get();
+        if (Mesh->GetSkeletalMeshAsset()!=Asset)
+        {
+            Mesh->SetSkeletalMesh(Asset);
+            Subject.SeatedPose->SetSkinnedAssetAndUpdate(Asset);
+            for (auto& H : Subject.Highlights)
+            {
+                H.Skin->SetSkeletalMesh(Asset);
+                H.Skin->SetLeaderPoseComponent(Mesh,true);
+            }
+        }
         Mesh->SetWorldTransform(FTransform(FRotator(0, 90, 0), Subject.Origin), false, nullptr, ETeleportType::ResetPhysics);
         SetClip(*Mesh, Idle);
         PrepareApparatus(Subject);
@@ -144,7 +162,8 @@ void APhysiologyLabGameMode::Tick(float DeltaSeconds)
         {
             const bool bPreviouslyInjured = Subject.bContact;
             PoseScene(Subject);
-            if (bPreviouslyInjured)
+            if (CaseIndex==0) { ReadFallMotion(&Subject==&Subjects[0]?0:1); }
+            if (bPreviouslyInjured && SceneSeconds>Subject.ContactTime+1.e-6)
             {
                 const bool bSettled = SceneSeconds >= Subject.ContactTime + 2.5;
                 const double Rate = bSettled && !bResponding ? ClinicalRate : 1.0;
@@ -163,6 +182,8 @@ void APhysiologyLabGameMode::Tick(float DeltaSeconds)
     AimCamera();
     UpdateGlows();
 #if WITH_DEV_AUTOMATION_TESTS
+    if (FParse::Param(FCommandLine::Get(),TEXT("EvidenceSmoke"))) { EvidenceSmoke(); }
+    if (FParse::Param(FCommandLine::Get(),TEXT("FallSmoke"))) { FallSmoke(); }
     if (FParse::Param(FCommandLine::Get(),TEXT("TrialSmoke"))) { TrialSmoke(); }
     if (FParse::Param(FCommandLine::Get(), TEXT("MonitorSmoke")) &&
         !FParse::Param(FCommandLine::Get(), TEXT("LabLearner")) &&
@@ -223,9 +244,11 @@ void APhysiologyLabGameMode::StepTime(double Seconds)
 void APhysiologyLabGameMode::SampleMonitor(int32 Index, bool bForce, bool bCheck, bool bGap)
 {
     const auto* Body = Subjects[Index].Body;
-    if (Monitor.Capture(Index, Body->GetBodyState(), Body->GetVitals(), bForce, bCheck, bGap) && Trial.Active())
+    const auto State=Body->GetBodyState();
+    if (Monitor.Capture(Index, State, Body->GetVitals(), bForce, bCheck, bGap) && Trial.Active())
     {
         Trial.Sample(Index,Monitor);
+        if (State.ExternalLossLitres>0 && !Trial.Learner()) {AccountSurface(Index,State);}
         if (bCheck) { TrialEvent(Index,TEXT("Manual check"),Monitor.IsInstructor() && !Monitor.Restricted()); }
         if (bForce)
         {
@@ -256,7 +279,7 @@ void APhysiologyLabGameMode::RefreshPatients()
 {
     for (int32 Index = 0; Index < 2; ++Index)
     {
-        PatientText[Index] = DescribeLabPatient(*Subjects[Index].Body, Scenario);
+        PatientText[Index] = DescribeLabPatient(*Subjects[Index].Body, Subjects[Index].LocalCase);
     }
 }
 
@@ -297,7 +320,7 @@ void APhysiologyLabGameMode::UpdateGlows()
         }
         if (!Subject.bContact) { continue; }
         const auto State = Subject.Body->GetBodyState();
-        for (int32 Site = 0; Site < State.Injuries.Num() && Scenario.Injuries.IsValidIndex(Site); ++Site)
+        for (int32 Site = 0; Site < State.Injuries.Num() && Subject.LocalCase.Injuries.IsValidIndex(Site); ++Site)
         {
             if (!Subject.Highlights.IsValidIndex(Site))
             {
@@ -315,7 +338,7 @@ void APhysiologyLabGameMode::UpdateGlows()
             {
                 Highlight.Skin->SetLeaderPoseComponent(Leader);
             }
-            const FLabInjury& Location = Scenario.Injuries[Site];
+            const FLabInjury& Location = Subject.LocalCase.Injuries[Site];
             const FVector Point = InjuryPoint(Index, Location);
             const FVector TowardsCamera = (Camera->GetActorLocation() - Point).GetSafeNormal();
             Glow->SetWorldLocation(Point + TowardsCamera * 13.0);
@@ -326,7 +349,8 @@ void APhysiologyLabGameMode::UpdateGlows()
             const bool bArm = Record.Region == EHumanRegion::LeftArm || Record.Region == EHumanRegion::RightArm;
             const double Radius = bTorso ? 24.0 : bArm ? 12.0 : 15.0;
             const FVector Joint = Leader->GetSocketLocation(LabSiteBone(Location));
-            FVector Axis = (Point - Joint) * 0.52;
+            Glow->SetLightColor(Site==FocusSite && Selected==Index ? FLinearColor(1.f,.3f,.02f) : FLinearColor(1.f,.008f,.005f));
+            FVector Axis = (Point - Joint).GetClampedToMaxSize(16.) * 0.52;
             if (Axis.SizeSquared() < 1.0) { Axis = FVector::UpVector * 1.5; }
             auto* Material = Highlight.Material;
             Material->SetVectorParameterValue(TEXT("SegmentStart"), FLinearColor(Point - Axis));
@@ -345,7 +369,7 @@ void APhysiologyLabGameMode::Contact(FSubject& Subject, FName Bone, double Speed
     Subject.ContactTime = SceneSeconds;
     Subject.HitBone = Bone;
     Subject.ContactSpeed = Speed;
-    StartLabCase(*Subject.Body, Scenario);
+    StartLabCase(*Subject.Body, Subject.LocalCase);
     const int32 Patient = &Subject == &Subjects[0] ? 0 : 1;
     // The scenario initializes the patient's clinical clock here. Start a new
     // segment and acquire the first fitted instrument readings after onset.
@@ -353,16 +377,25 @@ void APhysiologyLabGameMode::Contact(FSubject& Subject, FName Bone, double Speed
     Monitor.Mark(Patient, CaseIndex == 1 ? TEXT("Exposure") : TEXT("Incident"));
     TrialEvent(Patient,CaseIndex==1 ? TEXT("Exposure history ends / observation begins") : TEXT("Incident"));
     UE_LOG(LogTemp, Display, TEXT("Incident %d | %s | contact %.3f s | %s | %.2f m/s | %d findings"),
-        CaseIndex, *Subject.Actor->GetName(), SceneSeconds, *Bone.ToString(), Speed, Scenario.Injuries.Num());
+        CaseIndex, *Subject.Actor->GetName(), SceneSeconds, *Bone.ToString(), Speed, Subject.LocalCase.Injuries.Num());
 }
 
 void APhysiologyLabGameMode::BodyHit(UPrimitiveComponent* HitComponent, AActor* OtherActor,
     UPrimitiveComponent* OtherComp, FVector NormalImpulse, const FHitResult& Hit)
 {
-    if (OtherActor != Ground || !bRunning) { return; }
+    if (!bRunning || (CaseIndex!=0 && OtherActor!=Ground)) {return;}
     for (FSubject& Subject : Subjects)
     {
         if (HitComponent != Subject.Actor->GetSkeletalMeshComponent() || !Subject.bReleased) { continue; }
+        if (CaseIndex==0)
+        {
+            if (OtherActor==Ground || OtherComp==Subject.Pad)
+            {
+                RecordFallHit(&Subject==&Subjects[0]?0:1,Hit.MyBoneName.IsNone()?Hit.BoneName:Hit.MyBoneName,
+                    Hit.ImpactPoint,NormalImpulse,OtherComp!=Subject.Pad);
+            }
+            continue;
+        }
         // UE impulses use centimetres. Record the largest solver contact, not a tissue force.
         Subject.MaxImpulse = FMath::Max(Subject.MaxImpulse, NormalImpulse.Size() * 0.01);
         if (!Subject.bContact)
@@ -392,6 +425,13 @@ void APhysiologyLabGameMode::Release(FSubject& Subject, FVector Velocity, FVecto
     }
     Mesh->WakeAllRigidBodies();
     Subject.bReleased = true;
+    if (CaseIndex==0)
+    {
+        auto& F=Trial.Tracks[&Subject==&Subjects[0]?0:1].Fall;
+        F.LaunchMps=Velocity*.01;
+        F.SpinDeg=Spin;
+        F.ReleaseTime=SceneSeconds;
+    }
 }
 
 void APhysiologyLabGameMode::SetClip(USkeletalMeshComponent& Mesh, UAnimSequence* Clip, bool bLoop)
@@ -429,7 +469,9 @@ void APhysiologyLabGameMode::PoseScene(FSubject& Subject)
         // The skeletal solver can suppress callbacks on sleeping contacts. Keep a bounded backup.
         if (Subject.bReleased && !Subject.bContact && T >= EdgeTime + Impact.FlightSeconds + 0.55)
         {
+            Trial.Tracks[&Subject==&Subjects[0]?0:1].Fall.bFallback=true;
             Contact(Subject, NAME_None, Impact.Speed);
+            TrialEvent(&Subject==&Subjects[0]?0:1,TEXT("Missing contact / timeout fallback"),true);
         }
         return;
     }
@@ -497,6 +539,7 @@ FVector APhysiologyLabGameMode::InjuryPoint(int32 Index, const FLabInjury& Injur
 {
     const auto* Mesh = Subjects[Index].Actor->GetSkeletalMeshComponent();
     const FName Bone = LabSiteBone(Injury);
+    if (!Injury.EvidenceBone.IsNone()) { return Mesh->GetSocketTransform(Bone).TransformPosition(Injury.LocalOffset); }
     if (Subjects[Index].SeatedPose->IsVisible())
     {
         return Subjects[Index].SeatedPose->GetBoneLocationByName(Bone, EBoneSpaces::WorldSpace);
@@ -517,6 +560,7 @@ FVector APhysiologyLabGameMode::InjuryPoint(int32 Index, const FLabInjury& Injur
 
 void APhysiologyLabGameMode::Select(int32 Index, bool bBoth)
 {
+    if (Index!=Selected) {FocusSite=INDEX_NONE;}
     Selected = Index;
     bWide = bBoth;
     Zoom = 1.0;

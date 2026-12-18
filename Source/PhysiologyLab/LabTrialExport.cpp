@@ -31,12 +31,101 @@ namespace LabTrial
             Point.Sources[C]!=ESource::None && Point.Sources[C]!=ESource::Offline && Point.Sources[C]!=ESource::Model);
     }
 
-    static FString Finding(const FRun& Run, const FHumanInjuryRecord& Injury)
+    template<class Writer>
+    static void WriteImpact(Writer& W,const FTrack& Track)
     {
-        const FString Site = Run.Scenario.Injuries.IsValidIndex(Injury.Id-1)
-            ? FString(Run.Scenario.Injuries[Injury.Id-1].Site) : UEnum::GetDisplayValueAsText(Injury.Region).ToString();
-        return FString::Printf(TEXT("%s / %s / %.3f L lost / %.3f L/h / %s"),*Site,
-            *UEnum::GetDisplayValueAsText(Injury.Kind).ToString(),Injury.BloodLostLitres,Injury.BleedingLitresPerHour,
+        const auto& F=Track.Fall;
+        W->WriteValue(TEXT("floorLitres"),Track.Surface.Reached);
+        W->WriteArrayStart(TEXT("floorDeposits"));
+        for (const auto& Cell : Track.Surface.Cells)
+        {
+            W->WriteObjectStart();
+            W->WriteValue(TEXT("site"),Cell.SiteId);
+            W->WriteValue(TEXT("litres"),Cell.Litres);
+            W->WriteValue(TEXT("firstS"),Cell.FirstS);
+            W->WriteValue(TEXT("lastS"),Cell.LastS);
+            W->WriteValue(TEXT("xCm"),Cell.Point.X);
+            W->WriteValue(TEXT("yCm"),Cell.Point.Y);
+            W->WriteValue(TEXT("zCm"),Cell.Point.Z);
+            W->WriteObjectEnd();
+        }
+        W->WriteArrayEnd();
+        if (F.Height<=0) {return;}
+        W->WriteObjectStart(TEXT("fall"));
+        W->WriteValue(TEXT("heightM"),F.Height);
+        W->WriteValue(TEXT("matMassKg"),F.Pad.Cm>0 ? 20.0 : 0.0);
+        W->WriteValue(TEXT("regionMap"),TEXT("Pelvis and low spine map to the abdomen proxy. Upper spine and clavicle map to chest. Limb sites use bone side. A first contact is not a diagnosis."));
+        W->WriteValue(TEXT("mode"), F.bPhysics?TEXT("Physics"):TEXT("Authored case"));
+        W->WriteValue(TEXT("requested"),LabFall::Request(F.Requested));
+        W->WriteValue(TEXT("match"),F.Match());
+        W->WriteValue(TEXT("fallback"),F.bFallback);
+        W->WriteValue(TEXT("omitted"),F.Omitted);
+        W->WriteValue(TEXT("surface"),F.Pad.Label());
+        W->WriteValue(TEXT("thicknessCm"),F.Pad.Cm);
+        W->WriteValue(TEXT("strokeCm"),F.Pad.StrokeCm());
+        W->WriteValue(TEXT("springPerS2"),F.Pad.Stiffness());
+        W->WriteValue(TEXT("dampingPerS"),F.Pad.Damping());
+        W->WriteValue(TEXT("peakTravelCm"),F.PeakTravel);
+        W->WriteValue(TEXT("peakReboundCm"),F.PeakRebound);
+        W->WriteValue(TEXT("releaseS"),F.ReleaseTime);
+        W->WriteValue(TEXT("launchMps"),F.LaunchMps.ToString());
+        W->WriteValue(TEXT("spinDegS"),F.SpinDeg.ToString());
+        W->WriteValue(TEXT("rules"),TEXT("First qualifying callback per mapped region. Score = 0.5 × downward relative approach × absolute vertical impulse. Minimum approach 0.75 m/s and score 55. Limb fracture from 150, trunk internal loss from 210, otherwise contusion. Simulation settings only."));
+        W->WriteValue(TEXT("sampling"),TEXT("Frame timestamps. Bone centre velocity and pad velocity from the previous physics frame. Unreal callback impulses can combine solver contacts. First 1.25 s, up to 8192 callbacks. First means callback order within a frame."));
+        W->WriteArrayStart(TEXT("contacts"));
+        for (const auto& H : F.Hits)
+        {
+            W->WriteObjectStart();
+            W->WriteValue(TEXT("sceneS"),H.Seconds);
+            W->WriteValue(TEXT("bone"),H.Bone.ToString());
+            W->WriteValue(TEXT("region"),H.Region());
+            W->WriteValue(TEXT("offPad"),H.bOffPad);
+            W->WriteValue(TEXT("siteId"),H.SiteIndex+1);
+            W->WriteValue(TEXT("compressionCm"),H.CompressionCm);
+            W->WriteValue(TEXT("padMps"),H.PadSpeed);
+            W->WriteArrayStart(TEXT("pointCm"));
+            for (double V : {H.PositionCm.X,H.PositionCm.Y,H.PositionCm.Z}) {W->WriteValue(V);}
+            W->WriteArrayEnd();
+            W->WriteArrayStart(TEXT("impulseNs"));
+            for (double V : {H.ImpulseNs.X,H.ImpulseNs.Y,H.ImpulseNs.Z}) {W->WriteValue(V);}
+            W->WriteArrayEnd();
+            if (H.bVelocity)
+            {
+                W->WriteArrayStart(TEXT("beforeMps"));
+                for (double V : {H.BeforeMps.X,H.BeforeMps.Y,H.BeforeMps.Z}) {W->WriteValue(V);}
+                W->WriteArrayEnd();
+                W->WriteValue(TEXT("approachMps"),H.Approach());
+                W->WriteValue(TEXT("score"),H.Score());
+            }
+            W->WriteObjectEnd();
+        }
+        W->WriteArrayEnd();
+        W->WriteArrayStart(TEXT("joints"));
+        for (const auto& Name : LabFall::Joints()) {W->WriteValue(Name.ToString());}
+        W->WriteArrayEnd();
+        W->WriteValue(TEXT("poseLayout"),TEXT("scene seconds, pad travel cm, then x y z in cm relative to lane for each joint"));
+        W->WriteArrayStart(TEXT("poses"));
+        for (const auto& Pose : F.Poses)
+        {
+            W->WriteArrayStart();
+            W->WriteValue(Pose.Seconds);
+            W->WriteValue(Pose.Travel);
+            for (const auto& V : Pose.Points)
+            {
+                for (double X : {V.X,V.Y,V.Z}) {W->WriteValue(FMath::RoundToDouble(X*10)/10.);}
+            }
+            W->WriteArrayEnd();
+        }
+        W->WriteArrayEnd();
+        W->WriteObjectEnd();
+    }
+
+    static FString Finding(const FTrack& Track, const FHumanInjuryRecord& Injury)
+    {
+        const FString Site = Track.ActualSites.IsValidIndex(Injury.Id-1)
+            ? FString(Track.ActualSites[Injury.Id-1].Site) : UEnum::GetDisplayValueAsText(Injury.Region).ToString();
+        return FString::Printf(TEXT("Site %d · %s / %s / %.3f L at onset / %.3f L lost / %.3f L/h / %s"),Injury.Id,*Site,
+            *UEnum::GetDisplayValueAsText(Injury.Kind).ToString(),Injury.InitialLossLitres,Injury.BloodLostLitres,Injury.BleedingLitresPerHour,
             Injury.HealingFraction>=1 ? TEXT("resolved") : TEXT("unresolved"));
     }
 
@@ -74,7 +163,11 @@ namespace LabTrial
                     *Format(C,Last->Values[C]),C==Awareness?TEXT(""):Channel(C).Unit,bLearner ? *(TEXT(" @ ")+Time(Last->Seconds)) : TEXT(""),
                     (C==Temperature || C==Diastolic)?TEXT("\n"):TEXT("       "));
             }
-            if (!bLearner) { for (const auto& Injury : Track.Final.Injuries) { Text += TEXT("\n")+Finding(*this,Injury); } }
+            if (!bLearner && Track.Fall.Height>0)
+            {
+                Text+=TEXT("\n")+Track.Fall.Summary()+FString::Printf(TEXT("  /  %.2f cm travel  /  %.2f N·s peak"),Track.Fall.PeakTravel,Track.Impulse);
+            }
+            if (!bLearner) { for (const auto& Injury : Track.Final.Injuries) { Text += TEXT("\n")+Finding(Track,Injury); } }
         }
         if (!bLearner && bBranch && !Tracks[0].Samples.IsEmpty() && !Tracks[1].Samples.IsEmpty())
         {
@@ -113,7 +206,7 @@ namespace LabTrial
         const int32 Width = bLearner ? int32(Awareness)+1 : int32(Count);
         const auto W = TJsonWriterFactory<TCHAR,TCondensedJsonPrintPolicy<TCHAR>>::Create(&Json);
         W->WriteObjectStart();
-        W->WriteValue(TEXT("schema"),TEXT("physiology.trial/2.0"));
+        W->WriteValue(TEXT("schema"),TEXT("physiology.trial/3.0"));
         W->WriteValue(TEXT("id"),Id);
         W->WriteValue(TEXT("startUtc"),StartUTC);
         W->WriteValue(TEXT("endUtc"),EndUTC);
@@ -125,8 +218,8 @@ namespace LabTrial
         W->WriteValue(TEXT("endpoint"),Plan);
         W->WriteValue(TEXT("environment"),Environment);
         W->WriteValue(TEXT("engine"),FEngineVersion::Current().ToString());
-        W->WriteValue(TEXT("build"),TEXT("PhysiologyLab M2 / 2.0"));
-        W->WriteValue(TEXT("model"),TEXT("HumanPhysiology 0.1.0"));
+        W->WriteValue(TEXT("build"),TEXT("PhysiologyLab M3 / 3.0"));
+        W->WriteValue(TEXT("model"),TEXT("HumanPhysiology 0.2.0"));
         W->WriteValue(TEXT("review"),TEXT("Unreviewed simulation. No clinical or assessment validation."));
         W->WriteValue(TEXT("guideline"),TEXT("No protocol implemented. Jurisdiction and guideline version unassigned."));
         W->WriteValue(TEXT("limits"),TEXT("Authored cases and illustrative equipment. Contact and response estimates are provisional. Missing intervals stay unmeasured."));
@@ -137,6 +230,7 @@ namespace LabTrial
             W->WriteValue(TEXT("randomness"),TEXT("No stochastic injury draws. The scene solver is not seeded and can vary."));
             W->WriteValue(TEXT("comparison"),bBranch ?
                 FString::Printf(TEXT("%s / delay %.0f vs %.0f s. Same Quinn snapshot at %.3f s, same team, 4.5 s animation allowance and step grid. No later dispatches."),Team(Stage),Delay,Alternative,Cut)
+                : Tracks[0].Fall.Height>0 ? FString(TEXT("Shared height and requested pose. Compare the recorded rigs, pads and solver contacts below. Only B can receive care."))
                 : FString(TEXT("Same scenario and settings. A is the untreated reference. B can receive care. Body profiles and scene contacts are recorded separately.")));
             W->WriteValue(TEXT("branch"),bBranch);
             W->WriteArrayStart(TEXT("overrides"));
@@ -189,6 +283,7 @@ namespace LabTrial
             W->WriteValue(TEXT("equipment"),Track.Setup);
             if (!bLearner && !bAbandoned && Track.Samples.Num())
             {
+                WriteImpact(W,Track);
                 W->WriteRawJSONValue(TEXT("profile"),StructJson(Track.Profile));
                 W->WriteRawJSONValue(TEXT("initial"),StructJson(Track.Initial));
                 W->WriteRawJSONValue(TEXT("final"),StructJson(Track.Final));
@@ -200,7 +295,7 @@ namespace LabTrial
                 W->WriteValue(TEXT("nominalSpeedMps"),Track.Speed);
                 W->WriteValue(TEXT("outcome"),Outcome(Track));
                 W->WriteArrayStart(TEXT("sites"));
-                for (const auto& Injury : Track.Final.Injuries) { W->WriteValue(Finding(*this,Injury)); }
+                for (const auto& Injury : Track.Final.Injuries) { W->WriteValue(Finding(Track,Injury)); }
                 W->WriteArrayEnd();
                 W->WriteArrayStart(TEXT("interventions"));
                 for (const auto& Event : Track.Care) { W->WriteRawJSONValue(StructJson(Event)); }

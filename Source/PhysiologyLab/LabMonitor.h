@@ -8,7 +8,7 @@ namespace LabMonitor
     enum EChannel : int32
     {
         Pulse, Temperature, Systolic, Diastolic, Breathing, Awareness,
-        Volume, LossRate, TotalLoss, Perfusion, Pain, Delivery, Walking, Working, Count
+        Volume, LossRate, TotalLoss, Perfusion, Pain, Delivery, Walking, Working, InternalLoss, ExternalLoss, InitialLoss, Count
     };
     enum EProfile : int32 { Observer, FirstAid, Medic, Ambulance, ER, ICU, All, Profiles };
     enum class ESource : uint8 { None, Manual, Sensor, Cuff, Probe, Offline, Model };

@@ -1,10 +1,12 @@
 # PhysiologyLab
 
+**M3 · [Measured falls and blood loss](M3.md)** · Compare the same mannequin on two surfaces, inspect a recorded impact and follow loss through care. Use **Run Fall Benchmark.cmd** after setup for 12 paired experiments.
+
 **M2 trial reports** · [Try a timed trial and compare response delays](Trials.md). Review recorded observations, replay a saved trend and open the printable local report from **Saved trials**.
 
 A Windows Unreal Engine 5.8.4 lab for comparing two simulated patients. Run the same incident with Manny and Quinn, send a responder to Quinn and inspect the changes over time. The [HumanPhysiology plugin](Plugins/HumanPhysiology) is the reusable part. The [lab](Source/PhysiologyLab) supplies scenes, controls, a responder and injury visualization.
 
-**M1 · [Graphical patient monitor](Monitor.md).** Compare synchronized vital trends, review readings, select equipment and save a custom channel layout. The cases use authored injuries and provisional response curves. Neither injury predictions nor care outcomes have clinical validation. Keep real patient care and competency decisions outside this prototype.
+**M1 · [Graphical patient monitor](Monitor.md).** Compare synchronized vital trends, review readings, select equipment and save a custom channel layout. Falls support measured and authored cases. All response curves are provisional. Neither injury predictions nor care outcomes have clinical validation. Keep real patient care and competency decisions outside this prototype.
 
 ## Start on Windows
 
@@ -23,7 +25,7 @@ For a console run, use PowerShell from the repository root.
 
 Select **Fall from height**, 2.5 m, concrete, and **Left side**. Press **Play**. Orbit with left drag, pan with right drag and zoom with the wheel. Select **Both** or focus on either mannequin. **Hide labels** leaves the red injury surface visible. Once the bodies settle, send a paramedic to Quinn. Use **All stats** to compare the two histories. Try **Replay** with a different surface.
 
-Replay runs a new simulation. Chaos contact can vary between trials. The solver records first contact and impulse. The fall estimates use height, posture and assumed compliance. The configured case chooses the injuries before contact. The lab has no calibrated tissue failure model.
+**Replay** runs a new simulation. In Physics mode, observed contacts determine provisional findings. Choose **Authored case** to specify the injury and site. For an unchanged replay, open the recorded report and use **Replay impact**. Live frame timing and speed affect the solver. The lab has no calibrated tissue failure model.
 
 ## Existing cases
 
@@ -41,6 +43,6 @@ Copy `Plugins/HumanPhysiology` from a source checkout into the Plugins directory
 
 ## Checks and contributions
 
-The suite includes [three component tests](Plugins/HumanPhysiology/Source/HumanPhysiology/Private/Tests/HumanPhysiologyTests.cpp), [four comparison tests](Source/PhysiologyLab/PhysiologyLabTests.cpp), [five monitor tests](Source/PhysiologyLab/LabMonitorTests.cpp) and [five trial tests](Source/PhysiologyLab/LabTrialTests.cpp). Setup runs all four groups. They check software behaviour. Independent real-world comparisons remain future work.
+The suite includes [three component tests](Plugins/HumanPhysiology/Source/HumanPhysiology/Private/Tests/HumanPhysiologyTests.cpp), [four comparison tests](Source/PhysiologyLab/PhysiologyLabTests.cpp), [five monitor tests](Source/PhysiologyLab/LabMonitorTests.cpp), [five trial tests](Source/PhysiologyLab/LabTrialTests.cpp) and [six physics and loss tests](Source/PhysiologyLab/LabFallTests.cpp). Setup runs all five groups (23 checks). They check software behaviour. Independent real-world comparisons remain future work.
 
 Keep generated and vendor files out of commits. Setup creates a local, ignored `Config/DefaultEngine.ini` because Unreal can add device credentials at startup. Edit the [clean map template](Setup/DefaultEngine.ini.example) for shared defaults. Existing local settings are preserved on reruns. Include the incident, settings, build version and reproducible steps with a bug report. Use synthetic cases only.

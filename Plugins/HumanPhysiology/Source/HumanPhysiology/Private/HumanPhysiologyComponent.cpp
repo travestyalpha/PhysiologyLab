@@ -65,6 +65,16 @@ int32 UHumanPhysiologyComponent::ApplyInjury(EHumanRegion Region, EHumanInjury I
     return Id;
 }
 
+bool UHumanPhysiologyComponent::ApplyInitialLoss(int32 InjuryId, double Litres)
+{
+    const auto Previous=GetVitals().Consciousness;
+    if (!HumanPhysiology::InitialLoss(Body,InjuryId,Litres)) { return false; }
+    Record(TEXT("InitialLoss"),InjuryId);
+    if (Body.bDead) { Record(Body.CauseOfDeath); }
+    NotifyConsciousnessChange(Previous);
+    return true;
+}
+
 bool UHumanPhysiologyComponent::ApplyTreatment(int32 InjuryId, EHumanCare Care)
 {
     const EHumanConsciousness Previous = GetVitals().Consciousness;

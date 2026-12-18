@@ -53,6 +53,30 @@ namespace LabTrial
         return Minutes ? FMath::Clamp(Minutes*60.0-SinceOnset,0.0,Requested) : Requested;
     }
 
+    void FSurfaceLoss::Update(const FHumanInjuryRecord& Site,double Seconds,FVector GroundPoint,bool bClear)
+    {
+        if (!Site.bExternalLoss) {return;}
+        double& Last=Accounted.FindOrAdd(Site.Id);
+        const double Added=Site.BloodLostLitres-Last;
+        if (Added<=0) {return;}
+        Last=Site.BloodLostLitres;
+        if (!bClear || Site.bDressed || Site.bPressure || Site.bTourniquet || GroundPoint.ContainsNaN()) {return;}
+        // External volume that did not reach the floor is never deposited later.
+        auto* Cell=Cells.FindByPredicate([&](const FDeposit& D){
+            return D.SiteId==Site.Id && FVector::DistSquaredXY(D.Point,GroundPoint)<400.;
+        });
+        if (!Cell)
+        {
+            Cells.Add({Site.Id,GroundPoint,Added,Seconds,Seconds});
+        }
+        else
+        {
+            Cell->Litres+=Added;
+            Cell->LastS=Seconds;
+        }
+        Reached+=Added;
+    }
+
     void FTrack::Snapshot(const UHumanPhysiologyComponent& Body)
     {
         Profile = Body.Profile;
@@ -271,6 +295,7 @@ namespace LabTrial
         {
             Arms[I] = DuplicateObject<UHumanPhysiologyComponent>(&Snapshot,GetTransientPackage());
             auto& Track = Out.Tracks[I];
+            Track.ActualSites=Parent.Tracks[1].ActualSites;
             Track.Name = FString::Printf(TEXT("Quinn / %.0f min"),Arrival[I]/60);
             Track.Contact = TEXT("Inherited from parent at dispatch");
             Track.Setup = TEXT("Model replay / all channels");

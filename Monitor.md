@@ -1,4 +1,4 @@
-# Patient monitor · M1
+# Patient monitor
 
 The monitor opens alongside the records. **Hide monitor** and **Hide records** independently return space to the camera. **Records + care** restores the care controls. Hiding a panel never stops recording. Values come from the HumanPhysiology model and represent simulated estimates. This prototype has no clinical validation.
 
@@ -23,7 +23,7 @@ Open **All available** to change the care preset. The following equipment rules 
 | Paramedic / ambulance | Continuous pulse and breathing, intermittent pressure and temperature, manual consciousness |
 | ER / trauma | Continuous temperature, pulse and breathing, intermittent pressure, manual consciousness |
 | Surgery / ICU | Continuous modeled pressure, pulse, breathing and temperature, manual consciousness |
-| All available | All 14 model channels, including underlying physiology, regardless of simulated equipment |
+| All available | All 17 model channels, including underlying physiology, regardless of simulated equipment |
 | Custom | Restore a saved arrangement from its original care preset, subject to access limits |
 
 **Check now** takes an observation for the selected patient. In **Equipment**, switch region or era for both patients, choose a 15, 60 or 300 second interval for intermittent instruments, and attach or disconnect individual sensors. The rural kit uses intermittent temperature and pressure. Remote and historic kits use manual observations only. Future currently shares modern instruments. Switching equipment never fills in past observations.
@@ -34,9 +34,9 @@ Under **Channels**, turn individual rows on or off. Pin moves a row to the top g
 
 ## Data and limits
 
-Direct estimates cover pulse, core temperature, systolic and diastolic pressure, breathing rate, consciousness, circulating volume, loss rate, cumulative loss, perfusion index, pain, oxygen delivery index, walking capacity and work capacity. The loss rate sums active site rates. Consciousness is categorical. The oxygen delivery index is dimensionless. Independent electrical heart rate, ECG, a pulse waveform, oxygen saturation, capnography, invasive pressure signals and EEG remain unavailable.
+Direct estimates cover pulse, core temperature, systolic and diastolic pressure, breathing rate, consciousness, circulating volume, loss rate, cumulative loss, perfusion index, pain, oxygen delivery index, walking capacity, work capacity, initial loss, internal loss and external loss. Select **Loss** for the six linked volume and loss plots in the full view. Initial loss is already included in internal or external loss and in the cumulative total. See [measured falls and loss](M3.md). The loss rate sums active site rates. Consciousness is categorical. The oxygen delivery index is dimensionless. Independent electrical heart rate, ECG, a pulse waveform, oxygen saturation, capnography, invasive pressure signals and EEG remain unavailable.
 
-The recorder keeps up to 32,768 samples and 256 event markers per patient in memory. Old entries are retired in batches. It samples at roughly half-second intervals at normal speed and records actual five-second model steps during manual jumps. Discontinuities, including the unobserved cold-exposure interval, are left open. Review windows span 30 seconds, 5 minutes, 1 hour or 24 hours, subject to retained history. **Replay**, **Reset**, changing a case or changing incident settings starts a new record. Persistent trial reports belong to M2.
+The recorder keeps up to 32,768 samples and 256 event markers per patient in memory. Old entries are retired in batches. It samples at roughly half-second intervals at normal speed and records actual five-second model steps during manual jumps. Discontinuities, including the unobserved cold-exposure interval, are left open. Review windows span 30 seconds, 5 minutes, 1 hour or 24 hours, subject to retained history. **Replay**, **Reset**, changing a case or changing incident settings starts a new record. [Trial reports](Trials.md) keep a separate history.
 
 ## Observation practice
 
@@ -45,4 +45,4 @@ The recorder keeps up to 32,768 samples and 256 event markers per patient in mem
 - **Run Instructor View.cmd** starts with the same limits. In the preset menu, **Instructor reveal (logged)** temporarily unlocks the model. End the reveal to restore the prior layout. The Unreal log records both actions.
 - To vary the ceiling on the Unreal command line, pass `-LabLearner` or `-LabInstructor` and `-LabRole=0` through `-LabRole=5` for the six care presets in table order.
 
-These are local role previews. Machine access, authenticated scoring, formal instruction and learner-safe report exports are outside M1. The patient monitor does not change the plugin's API.
+These are local role previews. Learner reports contain the observation channels only. Anyone with local file access can still open the other reports.

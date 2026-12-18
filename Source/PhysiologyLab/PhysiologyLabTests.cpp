@@ -93,27 +93,23 @@ bool FLabDropTest::RunTest(const FString&)
     const FLabCase Concrete = ConfigureLabCase(0, Settings, Hard, 70);
     Settings.Surface = ELabSurface::CrashMat;
     const FLabCase Mat = ConfigureLabCase(0, Settings, Soft, 70);
-    TestTrue(TEXT("Contact speed independent of stopping travel"), Hard.Speed == Soft.Speed);
-    TestTrue(TEXT("Free fall conserves potential energy"), FMath::IsNearlyEqual(Hard.Energy, 35.0 * Hard.Speed * Hard.Speed, 1.e-5));
-    TestTrue(TEXT("Longer stopping travel changes estimated deceleration"), Soft.AverageG < Hard.AverageG);
-    TestTrue(TEXT("Mat changes the injury preset"), Concrete.Injuries.Num() > Mat.Injuries.Num());
-    Settings.Height = 5.0;
-    ConfigureLabCase(0, Settings, Higher, 70);
-    TestTrue(TEXT("Doubling drop height doubles energy"), FMath::IsNearlyEqual(2.0 * Hard.Energy, Higher.Energy));
-    Settings.Landing = ELabLanding::LeftSide;
-    Settings.Surface = ELabSurface::Concrete;
-    const FLabCase Side = ConfigureLabCase(0, Settings, Higher, 70);
-    if (!TestTrue(TEXT("Multiple injury sites for the high side landing"), Side.Injuries.Num() >= 2)) { return false; }
-    TestTrue(TEXT("Forearm marker follows the correct bone"), LabSiteBone(Side.Injuries[0]) == TEXT("lowerarm_l"));
-    auto* Patient = NewObject<UHumanPhysiologyComponent>();
-    StartLabCase(*Patient, Side);
-    const double InitialPain = Patient->GetVitals().Pain;
-    ApplyLabCare(*Patient, ELabCareStage::Paramedic);
-    TestTrue(TEXT("Care targets the fracture"), Patient->GetBodyState().Injuries[0].bSplinted);
-    TestTrue(TEXT("Pain does not increase after support"), Patient->GetVitals().Pain <= InitialPain);
-    TestTrue(TEXT("Unresolved internal injury needs escalation"), LabCarePlan(Patient->GetBodyState()).Contains(TEXT("Internal bleeding")));
-    ApplyLabCare(*Patient, ELabCareStage::Surgery);
-    TestFalse(TEXT("Plan tracks resolution"), LabCarePlan(Patient->GetBodyState()).Contains(TEXT("Internal bleeding continues")));
+    TestTrue(TEXT("Contact speed independent of pad"),Hard.Speed==Soft.Speed);
+    TestTrue(TEXT("Free fall conserves potential energy"),FMath::IsNearlyEqual(Hard.Energy,35.*Hard.Speed*Hard.Speed,1.e-5));
+    TestTrue(TEXT("Pose and surface alone cannot diagnose"),Concrete.Injuries.IsEmpty() && Mat.Injuries.IsEmpty());
+    Settings.Height=5;
+    ConfigureLabCase(0,Settings,Higher,70);
+    TestTrue(TEXT("Doubling drop height doubles energy"),FMath::IsNearlyEqual(2.*Hard.Energy,Higher.Energy));
+    Settings.bPhysics=false;
+    Settings.AuthoredSite=int32(EHumanRegion::LeftArm);
+    Settings.AuthoredKind=1;
+    const auto Side=ConfigureLabCase(0,Settings,Higher,70);
+    if (!TestEqual(TEXT("One deliberate site"),Side.Injuries.Num(),1)) {return false;}
+    TestTrue(TEXT("Forearm marker follows authored bone"),LabSiteBone(Side.Injuries[0])==TEXT("lowerarm_l"));
+    auto* Patient=NewObject<UHumanPhysiologyComponent>();
+    StartLabCase(*Patient,Side);
+    const double Pain=Patient->GetVitals().Pain;
+    ApplyLabCare(*Patient,ELabCareStage::Paramedic);
+    TestTrue(TEXT("Splint treats the selected fracture"),Patient->GetBodyState().Injuries[0].bSplinted && Patient->GetVitals().Pain<=Pain);
     return true;
 }
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FLabEscalationTest, "PhysiologyLab.Comparison.CareEscalation",

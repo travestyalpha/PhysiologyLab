@@ -1,4 +1,5 @@
 #include "HumanPhysiologyModel.h"
+#include <cmath>
 
 namespace
 {
@@ -83,11 +84,54 @@ int32 HumanPhysiology::Injure(FHumanBodyState& Body, EHumanRegion Region, EHuman
     Injury.Id = Body.NextInjuryId++;
     Injury.Kind = Kind;
     Injury.Region = Region;
+    Injury.bExternalLoss = IsSurfaceWound(Kind);
+    Injury.OnsetSeconds = Body.SimulatedSeconds;
     Injury.Severity = Unit(Severity);
     const bool bSevereCut = Kind == EHumanInjury::Laceration && Injury.Severity > 0.85;
     Injury.BleedingLitresPerHour = BleedingOverride >= 0.0 ? FMath::Min(BleedingOverride, 20.0)
         : bSevereCut ? 4.0 : Parameters(Kind).Bleed * FMath::Pow(Injury.Severity, 1.5);
     return Injury.Id;
+}
+
+namespace
+{
+    void DebitSite(FHumanBodyState& Body,FHumanInjuryRecord& Injury,double Litres)
+    {
+        Injury.BloodLostLitres+=Litres;
+        if (Injury.bExternalLoss) { Body.ExternalLossLitres+=Litres; }
+        else { Body.InternalLossLitres+=Litres; }
+        if (Injury.Kind==EHumanInjury::InternalBleeding && Injury.Region==EHumanRegion::Chest)
+        {
+            Injury.PleuralBloodLitres+=Litres;
+        }
+    }
+
+    void DebitBody(FHumanBodyState& Body,double Litres)
+    {
+        const double Before=Body.BloodLitres;
+        Body.BloodLitres=FMath::Max(0.,Before-Litres);
+        Body.TotalBloodLostLitres+=FMath::Min(Before,Litres);
+        if (Before>0.) {Body.RedCellFraction*=Body.BloodLitres/Before;}
+    }
+}
+
+bool HumanPhysiology::InitialLoss(FHumanBodyState& Body, int32 InjuryId, double Litres)
+{
+    if (Body.bDead || !FMath::IsFinite(Litres) || Litres<=0) { return false; }
+    for (auto& Injury : Body.Injuries)
+    {
+        if (Injury.Id!=InjuryId) { continue; }
+        if (Injury.bInitialApplied || Body.SimulatedSeconds!=Injury.OnsetSeconds) { return false; }
+        const double Accepted=FMath::Min(Litres,Body.BloodLitres);
+        Injury.bInitialApplied=true;
+        Injury.InitialLossLitres=Accepted;
+        Body.InitialLossLitres+=Accepted;
+        DebitSite(Body,Injury,Accepted);
+        DebitBody(Body,Accepted);
+        if (Body.BloodLitres<=0.01) {Body.bDead=true; Body.CauseOfDeath=TEXT("BloodLoss");}
+        return true;
+    }
+    return false;
 }
 
 bool HumanPhysiology::Treat(FHumanBodyState& Body, int32 InjuryId, EHumanCare Care)
@@ -359,26 +403,25 @@ void HumanPhysiology::Advance(FHumanBodyState& Body, double Seconds)
             {
                 continue;
             }
-            const double Loss = FMath::Min(FMath::Max(0.0, Body.BloodLitres - LostLitres), Injury.BleedingLitresPerHour * DtHours);
-            Injury.BloodLostLitres += Loss;
-            LostLitres += Loss;
-            if (Injury.Kind == EHumanInjury::InternalBleeding && Injury.Region == EHumanRegion::Chest)
+            double VolumeDue=Injury.BleedingLitresPerHour*DtHours;
+            if (Injury.bExternalLoss && Injury.BleedingLitresPerHour>0.)
             {
-                Injury.PleuralBloodLitres += Loss;
-                const double Clearance = Injury.bDrainage ? 6.0 * DtHours : 0.005 * DtHours;
-                Injury.PleuralBloodLitres = FMath::Max(0.0, Injury.PleuralBloodLitres - Clearance);
+                // Integrate the same declining rate curve for live frames and five-second skips.
+                const double Rate=Injury.BleedingLitresPerHour;
+                const double Floor=Injury.Kind==EHumanInjury::Laceration && Injury.Severity>0.85
+                    && !Injury.bDressed && !Injury.bDefinitiveControl ? FMath::Min(Rate,0.4) : 0.;
+                const double Active=Floor>0 ? DtHours : FMath::Clamp(1.5*std::log(Rate/0.002),0.,DtHours);
+                const double Change=(Rate-Floor)*(-std::expm1(-Active/1.5));
+                VolumeDue=Floor*Active+1.5*Change;
+                Injury.BleedingLitresPerHour=Active<DtHours ? 0. : Rate-Change;
             }
-            // Low-rate external bleeding wanes. The internal bleed fixture remains active until intervention.
-            if (Injury.Kind != EHumanInjury::InternalBleeding && Injury.BleedingLitresPerHour > 0.0)
+            const double Loss=FMath::Min(FMath::Max(0.,Body.BloodLitres-LostLitres),VolumeDue);
+            DebitSite(Body,Injury,Loss);
+            LostLitres+=Loss;
+            if (Injury.PleuralBloodLitres>0.)
             {
-                const double Floor = Injury.Kind == EHumanInjury::Laceration && Injury.Severity > 0.85
-                    && !Injury.bDressed && !Injury.bDefinitiveControl
-                    ? FMath::Min(Injury.BleedingLitresPerHour, 0.4) : 0.0;
-                Injury.BleedingLitresPerHour = Floor + (Injury.BleedingLitresPerHour - Floor) * FMath::Exp(-DtHours / 1.5);
-                if (Injury.BleedingLitresPerHour < 0.002)
-                {
-                    Injury.BleedingLitresPerHour = 0.0;
-                }
+                const double Clearance=Injury.bDrainage ? 6.0*DtHours : 0.005*DtHours;
+                Injury.PleuralBloodLitres=FMath::Max(0.,Injury.PleuralBloodLitres-Clearance);
             }
             if (Injury.BleedingLitresPerHour <= 0.0 && !Injury.bRetainedObject && !Injury.bTourniquet)
             {
@@ -389,13 +432,7 @@ void HumanPhysiology::Advance(FHumanBodyState& Body, double Seconds)
             }
         }
 
-        const double Before = Body.BloodLitres;
-        Body.BloodLitres = FMath::Max(0.0, Before - LostLitres);
-        Body.TotalBloodLostLitres += FMath::Min(Before, LostLitres);
-        if (Before > 0.0)
-        {
-            Body.RedCellFraction *= Body.BloodLitres / Before;
-        }
+        DebitBody(Body,LostLitres);
 
         // Bounded plasma shift. The prototype has no systemic water-balance model.
         const double Missing = Body.NormalBloodLitres - Body.BloodLitres;
@@ -403,10 +440,12 @@ void HumanPhysiology::Advance(FHumanBodyState& Body, double Seconds)
         const double Refill = FMath::Min3(Missing, PlasmaBudget, Missing * 0.06 * DtHours);
         Body.PlasmaReplenishedLitres += Refill;
         Body.BloodLitres += Refill;
-        if (LostLitres < 0.000001)
+        if (LostLitres == 0.0)
         {
             Body.RedCellFraction = FMath::Min(1.0, Body.RedCellFraction + 0.01 * Dt / SecondsPerDay);
-            Body.BloodLitres = FMath::Min(Body.NormalBloodLitres, Body.BloodLitres + 0.01 * Body.NormalBloodLitres * Dt / SecondsPerDay);
+            const double Recovery=FMath::Min(Body.NormalBloodLitres-Body.BloodLitres,0.01*Body.NormalBloodLitres*Dt/SecondsPerDay);
+            Body.RegeneratedLitres+=Recovery;
+            Body.BloodLitres+=Recovery;
         }
 
         const double Target = Unit((0.98 - BloodFraction(Body)) / 0.24);

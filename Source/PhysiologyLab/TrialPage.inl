@@ -113,4 +113,101 @@ $('next').onclick=()=>{stop();move(1)};$('prev').onclick=()=>{stop();move(-1)};
 select.onchange=()=>{channel=+select.value;draw()};seek.oninput=()=>{stop();refresh()};
 set('caption','A solid · B dashed · Gold ticks mark events. Step through recorded times. The last sample at a shared timestamp wins. Blank values have no measurement at that time. Playback speed follows sample count.');
 if(axis.length)draw();else $('playback').hidden=true;
+/*full*/
+if(tracks.every(t=>t.final)){
+ const box=document.createElement('section');$('summaries').before(box);box.id='balance';
+ add(box,'h2','Blood volume · mL');
+ const tbody=table(box,['Patient','Onset','Ongoing','Internal','External','Total lost','Replaced','In circulation']);
+ tracks.forEach((t,i)=>{const b=t.final,r=tbody.insertRow();r.insertCell().textContent=label(i);
+ for(const v of [b.initialLossLitres,b.totalBloodLostLitres-b.initialLossLitres,b.internalLossLitres,b.externalLossLitres,b.totalBloodLostLitres,b.bloodReplacedLitres,b.bloodLitres])r.insertCell().textContent=(v*1000).toFixed(1);
+ const delta=b.normalBloodLitres+b.bloodReplacedLitres+b.plasmaReplenishedLitres+b.regeneratedLitres-b.totalBloodLostLitres-b.bloodLitres;
+ add(box,'p',label(i)+' · Refill '+((b.plasmaReplenishedLitres+b.regeneratedLitres)*1000).toFixed(2)+' mL · Balance error '+(Math.abs(delta)*1000).toFixed(5)+' mL'+(d.branch?'':' · Estimated on floor '+(t.floorLitres*1000).toFixed(1)+' mL'),'fine');
+ });
+ add(box,'p','Onset plus ongoing and internal plus external each give total loss. Floor transfer is a subset of external loss. Refill and replacement affect circulating volume.','fine');
+}
+/*end*/
+)PAGE")
+TEXT(R"PAGE(
+/*full*/
+if(tracks.every(t=>t.fall)&&tracks.some(t=>t.fall.poses.length)){
+ const s=document.createElement('section');$('outcomes').before(s);s.id='drop';
+ const head=add(s,'div','','row spread');add(head,'h2','Impact review');add(head,'b','Recorded joints  /  ¼ speed','fine');
+ const screen=add(s,'canvas','');screen.width=1920;screen.height=614;screen.style.cssText='width:100%;display:block;margin:14px 0;border-radius:8px';
+ const g=screen.getContext('2d');g.scale(2,2);
+ const controls=add(s,'div','','row'),run=add(controls,'button','Replay impact'),step=add(controls,'button','First contact'),pos=add(controls,'input',''),stamp=add(controls,'b',''),rotate=add(controls,'button','Rotate');
+ run.id='impactPlay';pos.type='range';pos.min=0;pos.step=.0001;pos.setAttribute('aria-label','Seconds after release');
+ const first=tracks.map(t=>t.fall.contacts[0]?.sceneS-t.fall.releaseS).filter(Number.isFinite);
+ const duration=Math.max(...tracks.map(t=>(t.fall.poses.at(-1)?.[0]??t.fall.releaseS)-t.fall.releaseS),0);
+ const atImpact=first.length?Math.min(...first):0;pos.max=duration;pos.value=atImpact+.02;
+ let angle=.65,playing=0,picked=null,close=true;
+ const zoom=add(controls,'button','Full height');zoom.onclick=()=>{close=!close;zoom.textContent=close?'Full height':'Impact zoom';render()};
+ const bones=[[0,1],[1,2],[2,3],[3,4],[2,5],[5,6],[6,7],[2,8],[8,9],[9,10],[0,11],[11,12],[12,13],[0,14],[14,15],[15,16]];
+ const summary=add(s,'div','','pair');summary.style.marginTop='12px';
+ const probes=tracks.map((t,i)=>{
+  const f=t.fall,card=add(summary,'article',''),h=f.contacts[0];
+  add(card,'h3',label(i)+' · '+f.surface+' · '+f.mode);
+  add(card,'b',f.requested+' requested  /  '+(h?.region||'Unknown')+' first');
+  add(card,'p',f.match+' · '+(h?h.bone+' · '+(h.sceneS-f.releaseS).toFixed(3)+' s after release':'No hit')+(f.fallback?' · TIMEOUT':''));
+  add(card,'p',t.peakImpulseNs.toFixed(2)+' N·s peak · '+f.peakTravelCm.toFixed(2)+' cm travel · '+f.peakReboundCm.toFixed(2)+' cm rebound','fine');
+  const list=add(card,'select','');list.style.maxWidth='100%';list.setAttribute('aria-label',label(i)+' contact');
+  const unique=new Set(),peak=f.contacts.reduce((a,h)=>!a||Math.hypot(...h.impulseNs)>Math.hypot(...a.impulseNs)?h:a,null);
+  f.contacts.forEach((hit,k)=>{
+   if(!unique.has(hit.bone)||hit.siteId||hit===peak){
+    const o=add(list,'option',((hit.sceneS-f.releaseS)*1000).toFixed(0)+' ms · '+hit.bone+(hit.siteId?' · site '+hit.siteId:'')+(hit===peak?' · peak':''));
+    o.value=k;unique.add(hit.bone)
+   }
+  });
+  const detail=add(card,'p','','fine');
+  function inspect(go){
+   const hit=f.contacts[+list.value];if(!hit){detail.textContent='No resolved contacts';return}
+   const v=hit.approachMps;
+   detail.textContent=hit.region+' · '+(v==null?'Velocity missing':v.toFixed(2)+' m/s closing')+' · '+Math.hypot(...hit.impulseNs).toFixed(2)+' N·s · score '+(hit.score?.toFixed(1)??'—')+(hit.offPad?' · off pad':'');
+   if(go){pauseDrop();picked=[i,hit];pos.value=hit.sceneS-f.releaseS+.0001;render()} else if(!hit.beforeMps){ detail.textContent+=' · unmeasured velocity'; }
+  }
+  list.onchange=()=>inspect(true);inspect(false);
+  add(card,'div',f.contacts.length+' callbacks · '+f.omitted+' omitted · '+f.poses.length+' frames','fine');
+  return list
+ });
+ function render(){
+  const time=+pos.value;stamp.textContent='+'+time.toFixed(3)+' s';
+  g.fillStyle='#122b3d';g.fillRect(0,0,960,307);
+  tracks.forEach((t,i)=>{
+   const f=t.fall,now=time+f.releaseS,frame=find(f.poses,now+.000051),left=i*480,color=i?'#ffc37f':'#58dfce';
+   g.save();g.beginPath();g.rect(left,0,480,307);g.clip();g.translate(left,0);
+   g.fillStyle=color;g.font='bold 14px Segoe UI';g.fillText((i?'B':'A')+'    '+f.surface,15,24);
+   const base=225/(180+100*f.heightM),zoomAlpha=close?Math.min(1,Math.max(0,(time-atImpact+.20)/.21)):0;
+   const scale=base+zoomAlpha*(1.22-base),project=(x,y,z)=>[236+scale*((x+100)*Math.cos(angle)-y*Math.sin(angle)),267-30*zoomAlpha-scale*z+scale*.17*((x+100)*Math.sin(angle)+y*Math.cos(angle))];
+   function line(a,b,c,w){g.strokeStyle=c;g.lineWidth=w;g.lineCap='round';g.beginPath();g.moveTo(...a);g.lineTo(...b);g.stroke()}
+   function dot(p,c,r){g.fillStyle=c;g.beginPath();g.arc(...p,r,0,Math.PI*2);g.fill()}
+   const pad=-(frame?.[1]||0);
+   for(let x=-350;x<=50;x+=50)line(project(x,-190,pad),project(x,190,pad),'#2b4758',1);
+   for(let y=-180;y<=180;y+=45)line(project(-360,y,pad),project(70,y,pad),'#2b4758',1);
+   line(project(-360,185,pad),project(70,185,pad),color,2);
+   if(frame){
+    const points=f.joints.map((_,j)=>project(...frame.slice(2+3*j,5+3*j)));
+    for(const [a,b] of bones)line(points[a],points[b],a<3?'#ecf1f4':color,Math.max(3,(a<3?17:9)*scale));
+    points.forEach((p,j)=>dot(p,j===4?'#ecf1f4':'#a6cad6',j===4?Math.max(5,scale*11):2));
+    const h=picked?.[0]===i?picked[1]:findHit(f.contacts,now);
+    if(h&&Math.abs(h.sceneS-now)<.18){
+     const p=project(h.pointCm[0],h.pointCm[1]-(i?210:-210),h.pointCm[2]);
+     dot(p,'#ffaa3e66',15);dot(p,'#ffd08b',5);
+     g.fillStyle='#fff';g.font='bold 13px Segoe UI';g.fillText(h.bone+'    '+Math.hypot(...h.impulseNs).toFixed(1)+' N·s',165,25)
+    }
+   }
+   g.restore()
+  });
+  g.fillStyle='#456275';g.fillRect(480,0,1,307)
+ }
+ function findHit(hits,now){let best=null;for(const h of hits){if(h.sceneS>now+.00005)break;if(now-h.sceneS<.06&&(!best||Math.hypot(...h.impulseNs)>Math.hypot(...best.impulseNs)))best=h}return best}
+ function pauseDrop(){cancelAnimationFrame(playing);playing=0;run.textContent='Replay impact'}
+ run.onclick=()=>{if(playing){pauseDrop();return}picked=null;const zero=performance.now();run.textContent='Pause';
+  function tick(ts){pos.value=(ts-zero)/4000;render();if(+pos.value>=duration-.0001)pauseDrop();else playing=requestAnimationFrame(tick)}
+  playing=requestAnimationFrame(tick)};
+ pos.oninput=()=>{pauseDrop();picked=null;render()};step.onclick=()=>{pauseDrop();picked=null;pos.value=atImpact+.0001;render()};
+ rotate.onclick=()=>{angle+=Math.PI/4;render()};render();
+ add(s,'p','Select a first bone contact, peak or injury site to inspect the recorded frame. Each lane starts at its own release.','fine');
+ add(s,'p',tracks[0].fall.sampling,'fine');
+ if(tracks[0].fall.mode==='Physics')add(s,'p',tracks[0].fall.rules,'fine')
+}
+/*end*/
 </script></body></html>)PAGE")

@@ -304,7 +304,7 @@ public:
                 + SVerticalBox::Slot().AutoHeight().Padding(0,0,0,6)
                 [
                     SNew(SHorizontalBox)
-                    + SHorizontalBox::Slot().FillWidth(1).Padding(0,0,4,0)[Key(Txt(TEXT("A   Manny")),[this]{Lab->Select(0);},[this]{return Lab->Selected==0;})]
+                    + SHorizontalBox::Slot().FillWidth(1).Padding(0,0,4,0)[Key(Live([this]{ return TEXT("A   ")+Lab->PatientName(0); }),[this]{Lab->Select(0);},[this]{return Lab->Selected==0;})]
                     + SHorizontalBox::Slot().FillWidth(1).Padding(0,0,4,0)[Key(Txt(TEXT("B   Quinn")),[this]{Lab->Select(1);},[this]{return Lab->Selected==1;})]
                     + SHorizontalBox::Slot().FillWidth(1).Padding(0,0,4,0)[Key(Txt(TEXT("Compare")),[this]{M->bCompare=!M->bCompare;},[this]{return M->bCompare;})]
                     + SHorizontalBox::Slot().FillWidth(1)[Key(Live([this]{return FString(M->Frozen>=0 ? TEXT("Go live") : TEXT("Freeze"));}),
@@ -335,6 +335,9 @@ public:
                     + SHorizontalBox::Slot().FillWidth(1).Padding(0,0,4,0)[Tab(TEXT("Trends"),0)]
                     + SHorizontalBox::Slot().FillWidth(1).Padding(0,0,4,0)[Tab(TEXT("Channels"),1)]
                     + SHorizontalBox::Slot().FillWidth(1)[Tab(TEXT("Equipment"),2)]
+                    + SHorizontalBox::Slot().AutoWidth()[SNew(SBox).WidthOverride(79).Padding(4,0,0,0)
+                        .Visibility_Lambda([this]{return M->Layout.Profile==LabMonitor::All && !M->Restricted() ? EVisibility::Visible:EVisibility::Collapsed;})
+                        [Tab(TEXT("Loss"),3)]]
                 ]
                 + SVerticalBox::Slot().AutoHeight()
                 [
@@ -366,7 +369,7 @@ public:
         if (M->Frozen>=0) { M->Notice=TEXT("Go live before taking a new reading."); return; }
         Lab->SampleMonitor(I,true,true);
         M->Mark(I,TEXT("Check"));
-        M->Notice=FString::Printf(TEXT("%s   /   Checked at %s"), MonitorUI::Patient(I),*LabMonitor::Time(M->Last(I)));
+        M->Notice=FString::Printf(TEXT("%s   /   Checked at %s"), *Lab->PatientName(I),*LabMonitor::Time(M->Last(I)));
     }
 
     void EquipmentChanged(int32 Who=-1)
@@ -426,6 +429,7 @@ public:
         Bar->ClearChildren();
         M->Notice.Reset();
         if (bResetScroll) {Scroll->ScrollToStart();}
+        if (Page==3 && (M->Restricted() || M->Layout.Profile!=LabMonitor::All)) {Page=0;}
         if (Page==1) {Channels();}
         else if (Page==2) {Equipment();}
         else {Trends();}
@@ -481,12 +485,14 @@ private:
             + SHorizontalBox::Slot().FillWidth(1).HAlign(HAlign_Center)[Label(Live([this]{return EventLine();}),10,Gold,true)]
             + SHorizontalBox::Slot().AutoWidth()[Label(Live([this]{return LabMonitor::Time(FRange(*M).Right);}),10,Muted)]
         ];
-        for (int32 Id : M->Layout.Sorted())
+        const TArray<int32> Rows=Page==3 ? TArray<int32>{LabMonitor::Volume,LabMonitor::LossRate,LabMonitor::TotalLoss,
+            LabMonitor::InternalLoss,LabMonitor::ExternalLoss,LabMonitor::InitialLoss} : M->Layout.Sorted();
+        for (int32 Id : Rows)
         {
-            if (!(M->Layout.Enabled & M->Available() & LabMonitor::Bit(Id))) {continue;}
+            if (!(M->Available() & LabMonitor::Bit(Id)) || (Page!=3 && !(M->Layout.Enabled & LabMonitor::Bit(Id)))) {continue;}
             Scroll->AddSlot().Padding(0,0,5,6)[SNew(SMonitorTrace).Lab(Lab.Get()).ChannelId(Id)];
         }
-        if (!(M->Layout.Enabled & M->Available()))
+        if (Page!=3 && !(M->Layout.Enabled & M->Available()))
         {
             Scroll->AddSlot().Padding(4,20)[Label(Txt(TEXT("Open Channels to select readings.")),11,Muted)];
         }
@@ -554,7 +560,7 @@ private:
             })];
             return;
         }
-        Note(TEXT("Illustrative equipment presets for both patients. Select Manny or Quinn to attach or disconnect individual sensors."));
+        Note(TEXT("Illustrative equipment presets for both patients. Select A or B to attach or disconnect individual sensors."));
         Scroll->AddSlot().Padding(0,0,8,12)
         [
             SNew(SHorizontalBox)
@@ -617,6 +623,16 @@ void APhysiologyLabGameMode::ResetMonitor()
 {
     Monitor.Reset();
     if (MonitorWidget) { MonitorWidget->Refresh(); }
+}
+
+void APhysiologyLabGameMode::ShowLossTrends()
+{
+    if (MonitorWidget && Monitor.Layout.Profile==LabMonitor::All && !Monitor.Restricted())
+    {
+        Monitor.Window=3600;
+        Monitor.bCompare=true;
+        MonitorWidget->ShowPage(3);
+    }
 }
 
 void APhysiologyLabGameMode::MonitorSmoke()

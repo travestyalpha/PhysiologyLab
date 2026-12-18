@@ -44,6 +44,9 @@ public:
     int32 ApplyInjury(EHumanRegion Region, EHumanInjury Injury, double Severity, double BleedingLitresPerHour = -1.0);
 
     UFUNCTION(BlueprintCallable, Category="Physiology")
+    bool ApplyInitialLoss(int32 InjuryId, double Litres);
+
+    UFUNCTION(BlueprintCallable, Category="Physiology")
     bool ApplyTreatment(int32 InjuryId, EHumanCare Care);
 
     UFUNCTION(BlueprintCallable, Category="Physiology")

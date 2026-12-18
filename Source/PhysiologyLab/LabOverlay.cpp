@@ -29,7 +29,6 @@ namespace
     const FLinearColor Red(1.0f, 0.015f, 0.02f);
     const FLinearColor Paper(0.90f, 0.95f, 1.0f);
     const TCHAR* Stages[] = {TEXT("First aid"), TEXT("Paramedic"), TEXT("ER trauma"), TEXT("Surgery")};
-    const TCHAR* Surfaces[] = {TEXT("Concrete"), TEXT("Turf"), TEXT("Crash mat")};
     const TCHAR* Landings[] = {TEXT("Feet first"), TEXT("Left side"), TEXT("Back first")};
 
     TSharedRef<STextBlock> Copy(TAttribute<FText> Text, int32 Size = 10, FLinearColor Color = Paper, bool bBold = false)
@@ -91,8 +90,20 @@ public:
         Lab->ViewSize = FVector2D(Size.X + Lab->PanelWidth, Size.Y);
         if (!Lab->bRunning) { Lab->AimCamera(true); }
     }
-    virtual FReply OnMouseButtonDown(const FGeometry&, const FPointerEvent& Event) override
+    virtual FReply OnMouseButtonDown(const FGeometry& Geometry, const FPointerEvent& Event) override
     {
+        if (Lab.IsValid() && Event.GetEffectingButton()==EKeys::LeftMouseButton && !Lab->Monitor.Restricted())
+        {
+            const FVector2D P=Geometry.AbsoluteToLocal(Event.GetScreenSpacePosition());
+            for (const auto& Target : Targets)
+            {
+                if (FVector2D::Distance(P,Target.Point)<19. || Target.Label.ContainsPoint(P))
+                {
+                    Lab->SelectSite(Target.Patient,Target.Site);
+                    return FReply::Handled();
+                }
+            }
+        }
         bPan = Event.GetEffectingButton() == EKeys::RightMouseButton;
         return FReply::Handled().CaptureMouse(SharedThis(this));
     }
@@ -130,6 +141,7 @@ public:
     virtual int32 OnPaint(const FPaintArgs&, const FGeometry& Geometry, const FSlateRect&,
         FSlateWindowElementList& Elements, int32 Layer, const FWidgetStyle&, bool) const override
     {
+        Targets.Reset();
         if (!Lab.IsValid() || Lab->Monitor.Restricted()) { return Layer; }
         auto* PC = Lab->GetWorld()->GetFirstPlayerController();
         if (!PC) { return Layer; }
@@ -164,6 +176,29 @@ public:
         for (int32 Index = 0; Index < 2; ++Index)
         {
             const auto& Subject = Lab->Subjects[Index];
+            if (Lab->bShowSurface && (Lab->bWide || Lab->Selected==Index))
+            {
+                for (const auto& Deposit : Lab->Trial.Tracks[Index].Surface.Cells)
+                {
+                    const double Radius=FMath::Clamp(8.+FMath::Sqrt(Deposit.Litres)*35,8.,44.);
+                    TArray<FVector2D> Ring;
+                    for (int32 N=0;N<=36;++N)
+                    {
+                        FVector2D P;
+                        const double A=N*UE_TWO_PI/36.;
+                        if (Project(Deposit.Point+FVector(Radius*FMath::Cos(A),Radius*FMath::Sin(A),0),P)) { Ring.Add(P); }
+                    }
+                    const FLinearColor Amber(.96f,.65f,.22f,.85f);
+                    if (Ring.Num()==37) {Line(Ring,Amber,3);}
+                    FVector2D P;
+                    if (Project(Deposit.Point,P))
+                    {
+                        const FVector2D At=P+FVector2D(15,28);
+                        Box(At,{106,22},Ink);
+                        TextAt(At+FVector2D(6,3),FString::Printf(TEXT("%.1f mL  /  floor"),Deposit.Litres*1000),Amber,9);
+                    }
+                }
+            }
             if (Lab->bWide)
             {
                 FVector2D Title;
@@ -171,7 +206,7 @@ public:
                 {
                     const FVector2D P(Title.X - 62, FMath::Max(92.0, Title.Y));
                     Box(P, {131, 24}, Ink);
-                    TextAt(P + FVector2D(7, 4), Index == 0 ? TEXT("MANNY   /   A") : TEXT("QUINN   /   B"), Mint, 10);
+                    TextAt(P + FVector2D(7, 4), Index==0 ? Lab->PatientName(0).ToUpper()+TEXT(" / A") : FString(TEXT("QUINN / B")), Mint, 10);
                 }
             }
             if (!Subject.bContact || (!Lab->bWide && Index != Lab->Selected)) { continue; }
@@ -179,10 +214,10 @@ public:
             const bool bCold = Lab->CaseIndex == 1 && Body.CoreTemperatureC < 36.8;
             for (int32 Idx = 0; Idx < Body.Injuries.Num() + int32(bCold); ++Idx)
             {
-                if (!bCold && (!Lab->Scenario.Injuries.IsValidIndex(Idx) || Body.Injuries[Idx].HealingFraction >= 1.0)) { continue; }
+                if (!bCold && (!Subject.LocalCase.Injuries.IsValidIndex(Idx) || Body.Injuries[Idx].HealingFraction >= 1.0)) { continue; }
                 FVector2D Point;
                 const FVector Site = bCold ? Subject.Actor->GetSkeletalMeshComponent()->GetSocketLocation(TEXT("spine_04"))
-                    : Lab->InjuryPoint(Index, Lab->Scenario.Injuries[Idx]);
+                    : Lab->InjuryPoint(Index, Subject.LocalCase.Injuries[Idx]);
                 if ((!Lab->bShowPins && !bCold) || !Project(Site, Point)) { continue; }
                 const FLinearColor Color = bCold ? FLinearColor(0.10f, 0.66f, 1.0f) : Red;
                 const double Pulse = 0.5 + 0.5 * FMath::Sin(FPlatformTime::Seconds() * 3.5);
@@ -221,8 +256,9 @@ public:
                 Line({Anchor, Tip}, Paper, 1.65f);
                 Line({Tip - Direction * 8 + Perpendicular * 4, Tip, Tip - Direction * 8 - Perpendicular * 4}, Paper, 2.0f);
                 Box({X, Y}, {Width, 47}, Ink);
-                Box({X, Y}, {3, 47}, Color);
-                const FString Title = bCold ? TEXT("Whole body") : Lab->Scenario.Injuries[Idx].Site;
+                if (!bCold) { Targets.Add({Point,FSlateRect(X,Y,X+Width,Y+47),Index,Idx}); }
+                Box({X, Y}, {3, 47}, Idx==Lab->FocusSite ? Mint:Color);
+                const FString Title = bCold ? TEXT("Whole body") : Subject.LocalCase.Injuries[Idx].Site;
                 const FString Diagnosis = bCold ? TEXT("Cold exposure") : UEnum::GetDisplayValueAsText(Body.Injuries[Idx].Kind).ToString();
                 TextAt({X + 9, Y + 5}, Title, Paper, 10);
                 TextAt({X + 9, Y + 24}, Diagnosis, bCold ? Mint : Alarm, 10);
@@ -234,6 +270,8 @@ public:
 private:
     TWeakObjectPtr<APhysiologyLabGameMode> Lab;
     bool bPan = false;
+    struct FTarget { FVector2D Point; FSlateRect Label; int32 Patient; int32 Site; };
+    mutable TArray<FTarget> Targets;
 };
 
 FString APhysiologyLabGameMode::Phase() const
@@ -259,14 +297,7 @@ FString APhysiologyLabGameMode::ImpactText() const
     const auto& Subject = Subjects[Selected];
     if (CaseIndex == 0)
     {
-        FString Result = FString::Printf(TEXT("Free fall  %.2f s   /   %.2f m/s vertical\nPotential energy  %.0f J\nAssumed stopping travel  %.1f cm\nMean deceleration estimate  %.1f g"),
-            Impact.FlightSeconds, Impact.Speed, Impact.Energy, Impact.StoppingDistance * 100, Impact.AverageG);
-        if (Subject.bContact)
-        {
-            Result += FString::Printf(TEXT("\nFirst solver contact  %s\nPeak contact impulse  %.1f N·s"),
-                Subject.HitBone.IsNone() ? TEXT("unresolved") : *Subject.HitBone.ToString(), Subject.MaxImpulse);
-        }
-        return Result;
+        return EvidenceText();
     }
     if (CaseIndex == 1) { return TEXT("Exposure history is compressed into the opening two seconds."); }
     if (CaseIndex <= 8)
@@ -303,12 +334,24 @@ FString APhysiologyLabGameMode::Findings() const
     TArray<FString> FindingsList;
     for (const auto& Injury : Body.Injuries)
     {
-        if (!Scenario.Injuries.IsValidIndex(Injury.Id - 1)) { continue; }
+        if (!Subject.LocalCase.Injuries.IsValidIndex(Injury.Id - 1)) { continue; }
         FindingsList.Add(FString::Printf(TEXT("%s  /  %s\n%.0f%% severity   %.2f L/h   %.1f%% healed"),
-            Scenario.Injuries[Injury.Id - 1].Site, *UEnum::GetDisplayValueAsText(Injury.Kind).ToString(),
+            Subject.LocalCase.Injuries[Injury.Id - 1].Site, *UEnum::GetDisplayValueAsText(Injury.Kind).ToString(),
             100 * Injury.Severity, Injury.BleedingLitresPerHour, 100 * Injury.HealingFraction));
     }
-    return FindingsList.IsEmpty() ? TEXT("No injury threshold reached.") : FString::Join(FindingsList, TEXT("\n\n"));
+    FString Text=FindingsList.IsEmpty() ? FString(TEXT("No modeled injuries.")) : FString::Join(FindingsList,TEXT("\n"));
+    if (CaseIndex==0 && Body.Injuries.Num())
+    {
+        Text+=FocusSite<0 ? FString(TEXT("\nSelect a ring or label for evidence.")) :
+            FString::Printf(TEXT("\nInspecting  /  %s"),Subject.LocalCase.Injuries[FocusSite].Site);
+    }
+    if (Body.TotalBloodLostLitres>0.)
+    {
+        Text+=FString::Printf(TEXT("\nOnset %.1f  /  ongoing %.1f mL\nInternal %.1f  /  external %.1f mL\nReached floor %.1f mL"),
+            Body.InitialLossLitres*1000,(Body.TotalBloodLostLitres-Body.InitialLossLitres)*1000,Body.InternalLossLitres*1000,
+            Body.ExternalLossLitres*1000,Trial.Tracks[Selected].Surface.Reached*1000);
+    }
+    return Text;
 }
 
 TSharedRef<SWidget> APhysiologyLabGameMode::BuildOverlay()
@@ -374,9 +417,10 @@ TSharedRef<SWidget> APhysiologyLabGameMode::BuildOverlay()
             + SWrapBox::Slot().Padding(0, 0, 10, 2)[Action(Static(TEXT("+")), [Adjust]{ Adjust(1); })]
             + SWrapBox::Slot().Padding(0, 0, 5, 2)
             [
-                SNew(SBox).Visibility_Lambda(DropOnly)[Action(Live([this] { return FString(Surfaces[int32(Settings.Surface)]); }), [this]
+                SNew(SBox).Visibility_Lambda(DropOnly)[Action(Live([this] { return TEXT("B  ")+LabFall::Surface(Settings,1).Label(); }), [this]
                 {
-                    Settings.Surface = ELabSurface((int32(Settings.Surface) + 1) % 3);
+                    if (Settings.Surface==ELabSurface::CrashMat && Settings.MatCm<30) { Settings.MatCm+=10; }
+                    else {Settings.Surface=ELabSurface((int32(Settings.Surface)+1)%3); Settings.MatCm=10;}
                     LoadCase(CaseIndex);
                 })]
             ]
@@ -387,6 +431,44 @@ TSharedRef<SWidget> APhysiologyLabGameMode::BuildOverlay()
                     Settings.Landing = ELabLanding((int32(Settings.Landing) + 1) % 3);
                     LoadCase(CaseIndex);
                 })]
+            ]
+            + SWrapBox::Slot().Padding(0,0,5,2)
+            [
+                SNew(SBox).Visibility_Lambda(DropOnly)[Action(Live([this]{
+                    return FString(Settings.bPhysics?TEXT("Physics"):TEXT("Authored case"));
+                }),[this]{ Settings.bPhysics=!Settings.bPhysics; LoadCase(0); },true)]
+            ]
+            + SWrapBox::Slot().Padding(0,0,5,2)
+            [
+                SNew(SBox).Visibility_Lambda(DropOnly)[Action(Live([this]{
+                    return FString(Settings.bTwin?TEXT("Quinn × 2"):TEXT("Manny + Quinn"));
+                }),[this]{ Settings.bTwin=!Settings.bTwin; LoadCase(0); })]
+            ]
+            + SWrapBox::Slot().Padding(0,0,5,2)
+            [
+                SNew(SBox).Visibility_Lambda(DropOnly)[Action(Live([this]{
+                    return Settings.LaneA ? TEXT("A  ")+LabFall::Surface(Settings,0).Label() : FString(TEXT("A matches B"));
+                }),[this]{ Settings.LaneA=(Settings.LaneA+1)%4; LoadCase(0); })]
+            ]
+            + SWrapBox::Slot().Padding(0,0,5,2)
+            [
+                SNew(SBox).Visibility_Lambda([this]{return CaseIndex==0 && !Settings.bPhysics && !Monitor.Restricted()
+                    ? EVisibility::Visible:EVisibility::Collapsed;})[Action(Live([this]{
+                    return FString(LabFall::KindName(Settings.AuthoredKind));
+                }),[this]{ Settings.AuthoredKind=(Settings.AuthoredKind+1)%5; LoadCase(0); })]
+            ]
+            + SWrapBox::Slot().Padding(0,0,5,2)
+            [
+                SNew(SBox).Visibility_Lambda([this]{return CaseIndex==0 && !Settings.bPhysics && Settings.AuthoredKind && !Monitor.Restricted()
+                    ? EVisibility::Visible:EVisibility::Collapsed;})[Action(Live([this]{
+                    return FString(LabFall::Site(EHumanRegion(Settings.AuthoredSite)));
+                }),[this]{ Settings.AuthoredSite=(Settings.AuthoredSite+1)%9; LoadCase(0); })]
+            ]
+            + SWrapBox::Slot().Padding(0,0,5,2)
+            [
+                SNew(SBox).Visibility_Lambda([this]{return Monitor.Restricted()?EVisibility::Collapsed:EVisibility::Visible;})
+                [Action(Live([this]{return FString(bShowSurface?TEXT("Floor marks on"):TEXT("Floor marks off"));}),
+                    [this]{bShowSurface=!bShowSurface;})]
             ]
             + SWrapBox::Slot().Padding(0, 0, 5, 2)
             [
@@ -457,12 +539,12 @@ TSharedRef<SWidget> APhysiologyLabGameMode::BuildOverlay()
     TSharedRef<SVerticalBox> Report = SNew(SVerticalBox)
         + SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 6)
         [
-            Copy(Live([this]{ return FString(Selected == 0 ? TEXT("Manny   /   Control") : TEXT("Quinn   /   Patient")); }), 16, Paper, true)
+            Copy(Live([this]{ return PatientName(Selected)+(Selected==0?TEXT("  /  A"):TEXT("  /  B")); }), 16, Paper, true)
         ]
         + SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 9)
         [
             SNew(SWrapBox).UseAllottedSize(true)
-            + SWrapBox::Slot().Padding(0, 0, 5, 2)[Action(Static(TEXT("Manny")), [this]{ Select(0); })]
+            + SWrapBox::Slot().Padding(0, 0, 5, 2)[Action(Live([this]{return PatientName(0);}), [this]{ Select(0); })]
             + SWrapBox::Slot().Padding(0, 0, 5, 2)[Action(Static(TEXT("Quinn")), [this]{ Select(1); })]
             + SWrapBox::Slot().Padding(0, 0, 5, 2)[SNew(SBox)
                 .Visibility_Lambda([this]{ return Monitor.Restricted() ? EVisibility::Collapsed : EVisibility::Visible; })
@@ -489,7 +571,7 @@ TSharedRef<SWidget> APhysiologyLabGameMode::BuildOverlay()
             [
                 Copy(Live([this]
                 {
-                    if (!Subjects[Selected].bContact) { return FString(TEXT("After impact, choose a care team for Quinn. Manny provides an untreated comparison.")); }
+                    if (!Subjects[Selected].bContact) { return FString(TEXT("After impact, choose a care team for Quinn. A provides an untreated comparison.")); }
                     return LabCarePlan(Subjects[Selected].Body->GetBodyState());
                 }))
             ]

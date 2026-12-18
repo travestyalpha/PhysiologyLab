@@ -19,6 +19,7 @@ class UStaticMeshComponent;
 class USkeletalMeshComponent;
 class UPoseableMeshComponent;
 class UAnimSequence;
+class USkeletalMesh;
 class SLabView;
 class SScrollBox;
 
@@ -60,6 +61,10 @@ private:
         TArray<FHighlight> Highlights;
         UHumanPhysiologyComponent* Body = nullptr;
         AActor* Apparatus = nullptr;
+        UStaticMeshComponent* Pad = nullptr;
+        TMap<FName,FVector> Velocities;
+        double BeforePadSpeed = 0;
+        FLabCase LocalCase = {};
         FVector Origin;
         bool bReleased = false;
         bool bContact = false;
@@ -69,6 +74,19 @@ private:
         double ContactSpeed = 0.0;
     };
     FSubject Subjects[2];
+    UPROPERTY() TObjectPtr<USkeletalMesh> MannyAsset;
+    UPROPERTY() TObjectPtr<USkeletalMesh> QuinnAsset;
+    int32 FocusSite = INDEX_NONE;
+    bool bShowSurface = false;
+    void AccountSurface(int32 I,const FHumanBodyState& State);
+    void EvidenceSmoke();
+    void PreparePad(FSubject& Subject);
+    void ReadFallMotion(int32 I);
+    void RecordFallHit(int32 I, FName Bone, FVector Position, FVector Impulse, bool bOffPad);
+    FString EvidenceText() const;
+    void SelectSite(int32 I,int32 Site);
+    FString PatientName(int32 I) const;
+    void FallSmoke();
     UPROPERTY() TObjectPtr<ACameraActor> Camera;
     UPROPERTY() TObjectPtr<UStaticMesh> Cube;
     UPROPERTY() TObjectPtr<UStaticMesh> Cylinder;
@@ -116,6 +134,7 @@ private:
     TSharedRef<SWidget> BuildMonitor();
     void ResetMonitor();
     void MonitorSmoke();
+    void ShowLossTrends();
     int32 CaseIndex = 0;
     int32 Selected = 1;
     bool bWide = false;

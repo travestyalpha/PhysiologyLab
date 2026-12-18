@@ -1,6 +1,7 @@
 #pragma once
 
 #include "LabMonitor.h"
+#include "LabFall.h"
 #include "PhysiologyLabCases.h"
 
 // One recorder per run. Sample independently of the monitor's rolling display window.
@@ -24,10 +25,30 @@ namespace LabTrial
         bool bPrivate;
     };
 
+    struct FDeposit
+    {
+        int32 SiteId;
+        FVector Point;
+        double Litres;
+        double FirstS;
+        double LastS;
+    };
+
+    struct FSurfaceLoss
+    {
+        TMap<int32,double> Accounted;
+        TArray<FDeposit> Cells;
+        double Reached = 0;
+        void Update(const FHumanInjuryRecord& Site, double Seconds, FVector GroundPoint, bool bClear);
+    };
+
     struct FTrack
     {
         FString Name;
         FHumanProfile Profile;
+        LabFall::FHistory Fall;
+        FSurfaceLoss Surface;
+        TArray<FLabInjury> ActualSites;
         FHumanBodyState Initial, Final;
         TArray<FHumanClinicalEvent> Care;
         TArray<LabMonitor::FPoint> Samples;

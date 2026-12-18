@@ -71,6 +71,10 @@ struct HUMANPHYSIOLOGY_API FHumanInjuryRecord
     UPROPERTY(BlueprintReadOnly, SaveGame, Category="Physiology") bool bCleaned = false;
     UPROPERTY(BlueprintReadOnly, SaveGame, Category="Physiology") bool bInfectionTreated = false;
     UPROPERTY(BlueprintReadOnly, SaveGame, Category="Physiology") double BloodLostLitres = 0.0;
+    UPROPERTY(BlueprintReadOnly, SaveGame, Category="Physiology") double OnsetSeconds = 0.0;
+    UPROPERTY(BlueprintReadOnly, SaveGame, Category="Physiology") double InitialLossLitres = 0.0;
+    UPROPERTY(BlueprintReadOnly, SaveGame, Category="Physiology") bool bInitialApplied = false;
+    UPROPERTY(BlueprintReadOnly, SaveGame, Category="Physiology") bool bExternalLoss = false;
     UPROPERTY(BlueprintReadOnly, SaveGame, Category="Physiology") double PleuralBloodLitres = 0.0;
     UPROPERTY(BlueprintReadOnly, SaveGame, Category="Physiology") bool bDrainage = false;
     UPROPERTY(BlueprintReadOnly, SaveGame, Category="Physiology") bool bStabilized = false;
@@ -85,6 +89,10 @@ struct HUMANPHYSIOLOGY_API FHumanBodyState
     UPROPERTY(BlueprintReadOnly, SaveGame, Category="Physiology") double BloodLitres = 4.9;
     UPROPERTY(BlueprintReadOnly, SaveGame, Category="Physiology") double RedCellFraction = 1.0;
     UPROPERTY(BlueprintReadOnly, SaveGame, Category="Physiology") double TotalBloodLostLitres = 0.0;
+    UPROPERTY(BlueprintReadOnly, SaveGame, Category="Physiology") double InitialLossLitres = 0.0;
+    UPROPERTY(BlueprintReadOnly, SaveGame, Category="Physiology") double InternalLossLitres = 0.0;
+    UPROPERTY(BlueprintReadOnly, SaveGame, Category="Physiology") double ExternalLossLitres = 0.0;
+    UPROPERTY(BlueprintReadOnly, SaveGame, Category="Physiology") double RegeneratedLitres = 0.0;
     UPROPERTY(BlueprintReadOnly, SaveGame, Category="Physiology") double BloodReplacedLitres = 0.0;
     UPROPERTY(BlueprintReadOnly, SaveGame, Category="Physiology") double CoreTemperatureC = 37.0;
     UPROPERTY(BlueprintReadOnly, SaveGame, Category="Physiology") double ColdExposureCPerHour = 0.0;
@@ -133,6 +141,7 @@ namespace HumanPhysiology
     HUMANPHYSIOLOGY_API FHumanBodyState CreateBody(const FHumanProfile& Profile);
     HUMANPHYSIOLOGY_API int32 Injure(FHumanBodyState& Body, EHumanRegion Region, EHumanInjury Kind,
         double Severity, double BleedingOverride);
+    HUMANPHYSIOLOGY_API bool InitialLoss(FHumanBodyState& Body, int32 InjuryId, double Litres);
     HUMANPHYSIOLOGY_API bool Treat(FHumanBodyState& Body, int32 InjuryId, EHumanCare Care);
     HUMANPHYSIOLOGY_API bool ReplaceBlood(FHumanBodyState& Body, double Litres);
     HUMANPHYSIOLOGY_API void Advance(FHumanBodyState& Body, double Seconds);

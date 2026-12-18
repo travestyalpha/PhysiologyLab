@@ -15,10 +15,18 @@ bool APhysiologyLabGameMode::BeginTrial()
     Trial.Environment = SettingText();
     if (CaseIndex==0)
     {
-        const TCHAR* GroundTypes[] = {TEXT("concrete"),TEXT("turf"),TEXT("crash mat")};
-        const TCHAR* Poses[] = {TEXT("feet"),TEXT("left side"),TEXT("back")};
-        Trial.Environment += FString::Printf(TEXT(" / %s / requested landing on %s"),
-            GroundTypes[int32(Settings.Surface)],Poses[int32(Settings.Landing)]);
+        Trial.Tracks[0].Name=PatientName(0);
+        Trial.Environment+=FString::Printf(TEXT(" / %s / %s / A %s / B %s"),
+            Settings.bPhysics?TEXT("Physics"):TEXT("Authored case"),LabFall::Request(Settings.Landing),
+            *LabFall::Surface(Settings,0).Label(),*LabFall::Surface(Settings,1).Label());
+        for (int32 I=0; I<2; ++I)
+        {
+            auto& F=Trial.Tracks[I].Fall;
+            F.Height=Settings.Height;
+            F.Requested=Settings.Landing;
+            F.Pad=LabFall::Surface(Settings,I);
+            F.bPhysics=Settings.bPhysics;
+        }
     }
     if (Monitor.IsInstructor() && !Monitor.Restricted()) { Trial.Overrides.Add(TEXT("Instructor reveal active at start")); }
     for (int32 I=0; I<2; ++I)
@@ -92,6 +100,7 @@ void APhysiologyLabGameMode::CloseTrial(LabTrial::EStatus Status, const FString&
         auto& Track=Trial.Tracks[I];
         Track.bOnset=S.bContact;
         Track.Finish(*S.Body);
+        Track.ActualSites=S.LocalCase.Injuries;
         if (!S.bContact) { continue; }
         Track.Contact=CaseIndex==0 ? (S.HitBone.IsNone() ? FString(TEXT("Unresolved / possible fallback"))
             : TEXT("Solver bone ")+S.HitBone.ToString()) : CaseIndex==1 ? TEXT("Compressed exposure")

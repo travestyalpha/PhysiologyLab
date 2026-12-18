@@ -1,4 +1,5 @@
 #include "PhysiologyLabCases.h"
+#include "LabFall.h"
 
 namespace
 {
@@ -13,57 +14,10 @@ namespace
         Impact.FlightSeconds = Impact.Speed / Gravity;
         Impact.Energy = MassKg * Gravity * Height;
 
-        // Effective stopping travel combines body flexion and a tunable surface allowance.
-        // The resulting whole-body average is distinct from a local peak or a tissue tolerance.
-        const double Flexion = Setup.Landing == ELabLanding::Feet ? 0.21 : 0.10;
-        const double Compression[] = { 0.005, 0.055, 0.30 };
-        Impact.StoppingDistance = Flexion + Compression[static_cast<int32>(Setup.Surface)];
-        Impact.AverageG = Height / Impact.StoppingDistance;
-        const double Load = FMath::Clamp(Impact.AverageG / 19.0, 0.0, 1.0);
         Scenario.Injuries.Reset();
-        Scenario.Brief = TEXT("Drop test");
-        if (Load < 0.085)
-        {
-            return;
-        }
-        // Authored response curves for comparison across runs, pending biomechanical calibration.
-        if (Setup.Landing == ELabLanding::Feet)
-        {
-            if (Load >= 0.46)
-            {
-                Scenario.Injuries.Add({R::RightLeg, I::Fracture, TEXT("Right lower leg"), Load, 0.0});
-            }
-            else
-            {
-                Scenario.Injuries.Add({R::RightFoot, I::Sprain, TEXT("Right ankle"), Load, 0.0});
-            }
-            if (Load >= 0.55)
-            {
-                Scenario.Injuries.Add({R::LeftFoot, I::Sprain, TEXT("Left ankle"), Load * 0.55, 0.0});
-            }
-        }
-        else if (Setup.Landing == ELabLanding::LeftSide)
-        {
-            Scenario.Injuries.Add({R::LeftArm, Load >= 0.44 ? I::Fracture : I::Contusion,
-                TEXT("Left forearm"), Load, 0.0});
-            if (Load > 0.28)
-            {
-                Scenario.Injuries.Add({R::Chest, I::Contusion, TEXT("Left chest wall"), Load * 0.54, 0.0});
-            }
-        }
-        else
-        {
-            Scenario.Injuries.Add({R::Chest, I::Contusion, TEXT("Upper back"), Load * 0.72, 0.0});
-            if (Load > 0.56)
-            {
-                Scenario.Injuries.Add({R::Head, I::Contusion, TEXT("Back of head"), Load * 0.47, 0.0});
-            }
-        }
-        if (Impact.AverageG > 22.0)
-        {
-            Scenario.Injuries.Add({R::Abdomen, I::InternalBleeding, TEXT("Abdomen, internal"),
-                0.65, FMath::Min(2.3, (Impact.AverageG - 22.0) * 0.12)});
-        }
+        Scenario.Brief = Setup.bPhysics ? TEXT("Measured drop") : TEXT("Authored control");
+        // Pose changes the release only. Physics mode starts without assigned injuries.
+        if (!Setup.bPhysics && Setup.AuthoredKind>0) { Scenario.Injuries.Add(LabFall::Preset(Setup)); }
     }
 }
 
@@ -108,6 +62,7 @@ FLabCase ConfigureLabCase(int32 Index, const FLabSettings& Settings, FLabImpact&
 
 FName LabSiteBone(const FLabInjury& Injury)
 {
+    if (!Injury.EvidenceBone.IsNone()) { return Injury.EvidenceBone; }
     const FString Site(Injury.Site);
     switch (Injury.Region)
     {

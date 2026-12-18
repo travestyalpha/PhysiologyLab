@@ -6,7 +6,9 @@ const TArray<FLabCase>& GetLabCases()
 {
     using R = EHumanRegion;
     using I = EHumanInjury;
-    static const TArray<FLabCase> Cases = {
+    static const TArray<FLabCase> Cases = []
+    {
+        TArray<FLabCase> Definitions = {
         { TEXT("Fall from height"), TEXT("A painful leg injury and a second impact site. Compare fracture support and mobility."), {
             {R::RightLeg, I::Fracture, TEXT("Right lower leg"), 0.62, 0.0},
             {R::LeftArm, I::Contusion, TEXT("Left forearm"), 0.31, 0.0} } },
@@ -45,21 +47,35 @@ const TArray<FLabCase>& GetLabCases()
         { TEXT("Projectile injury | Torso"), TEXT("An authored penetrating-wound pattern with concealed hemorrhage."), {
             {R::Abdomen, I::PenetratingWound, TEXT("Abdominal wall"), 0.42, 0.32, 0.58},
             {R::Abdomen, I::InternalBleeding, TEXT("Abdomen, internal"), 0.73, 2.2} } },
-    };
+        };
+        // Explicit synthetic onset amounts. These are test inputs, not measured wound volumes.
+        for (auto& Case : Definitions)
+        {
+            for (auto& Site : Case.Injuries)
+            {
+                if (Site.Bleeding<=0) { continue; }
+                Site.InitialLitres=Site.Kind==I::InternalBleeding ? 0.050 : Site.Kind==I::Abrasion ? 0.002 : 0.020;
+            }
+        }
+        return Definitions;
+    }();
     return Cases;
+}
+
+void ApplyLabInjury(UHumanPhysiologyComponent& Patient,const FLabInjury& Injury)
+{
+    const int32 Id=Patient.ApplyInjury(Injury.Region,Injury.Kind,Injury.Severity,Injury.Bleeding);
+    if (Injury.InitialLitres>0) { Patient.ApplyInitialLoss(Id,Injury.InitialLitres); }
+    if (Injury.Contamination>0 || Injury.bRetainedObject)
+    {
+        Patient.SetWoundContext(Id,Injury.Contamination,Injury.bRetainedObject);
+    }
 }
 
 void StartLabCase(UHumanPhysiologyComponent& Patient, const FLabCase& Scenario)
 {
     Patient.ResetBody();
-    for (const FLabInjury& Injury : Scenario.Injuries)
-    {
-        const int32 Id = Patient.ApplyInjury(Injury.Region, Injury.Kind, Injury.Severity, Injury.Bleeding);
-        if (Injury.Contamination > 0.0 || Injury.bRetainedObject)
-        {
-            Patient.SetWoundContext(Id, Injury.Contamination, Injury.bRetainedObject);
-        }
-    }
+    for (const auto& Injury : Scenario.Injuries) {ApplyLabInjury(Patient,Injury);}
     if (Scenario.CoolingCPerHour > 0.0)
     {
         Patient.SetColdExposure(Scenario.CoolingCPerHour);

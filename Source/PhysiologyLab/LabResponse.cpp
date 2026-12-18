@@ -66,11 +66,11 @@ void APhysiologyLabGameMode::Dispatch(ELabCareStage Stage)
     for (const auto& Injury : Body.Injuries)
     {
         const int32 Score = Priority(Injury, Stage);
-        if (Score > Best && Scenario.Injuries.IsValidIndex(Injury.Id - 1))
+        if (Score > Best && Subjects[1].LocalCase.Injuries.IsValidIndex(Injury.Id - 1))
         {
             Best = Score;
             CareId = Injury.Id;
-            CareBone = LabSiteBone(Scenario.Injuries[Injury.Id - 1]);
+            CareBone = LabSiteBone(Subjects[1].LocalCase.Injuries[Injury.Id - 1]);
         }
     }
     bAutoSent = true;
@@ -101,7 +101,7 @@ void APhysiologyLabGameMode::AnimateMedic(double Seconds)
 {
     CareSeconds += Seconds;
     const auto* PatientMesh = Subjects[1].Actor->GetSkeletalMeshComponent();
-    const FVector Target = CareId > 0 ? InjuryPoint(1, Scenario.Injuries[CareId - 1])
+    const FVector Target = CareId > 0 ? InjuryPoint(1, Subjects[1].LocalCase.Injuries[CareId - 1])
         : PatientMesh->GetSocketLocation(CareBone);
     const FVector Pelvis = PatientMesh->GetSocketLocation(TEXT("pelvis"));
     FVector Side = (Target - Pelvis).GetSafeNormal2D();
@@ -165,6 +165,7 @@ void APhysiologyLabGameMode::FinishCare()
         Run(false);
         return;
     }
+    SampleMonitor(1); // Settle the preceding interval under the previous dressing state.
     const int32 Changes = ApplyLabCare(Patient, CareStage);
     TrialEvent(1,FString(LabTrial::Team(CareStage))+TEXT(" / assessment finished"));
     TrialEvent(1,FString::Printf(TEXT("Model interventions / %d"),Changes),true);
@@ -193,7 +194,7 @@ void APhysiologyLabGameMode::FinishCare()
             {
                 auto* Mesh = Subjects[1].Actor->GetSkeletalMeshComponent();
                 Dressing->AttachToComponent(Mesh, FAttachmentTransformRules::SnapToTargetNotIncludingScale, CareBone);
-                Dressing->SetWorldLocation(InjuryPoint(1, Scenario.Injuries[CareId - 1]));
+                Dressing->SetWorldLocation(InjuryPoint(1, Subjects[1].LocalCase.Injuries[CareId - 1]));
                 Dressing->SetWorldScale3D(Injury.bSplinted ? FVector(0.28, 0.145, 0.125) : FVector(0.095, 0.14, 0.13));
                 Dressing->SetVisibility(true);
             }

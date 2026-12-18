@@ -39,7 +39,8 @@ bool FMonitorSamplesTest::RunTest(const FString&)
     for (const auto& Injury : State.Injuries) {Rate+=Injury.BleedingLitresPerHour;}
     const double Expected[]={double(V.PulseBpm),State.CoreTemperatureC,double(V.SystolicMmHg),double(V.DiastolicMmHg),
         double(V.BreathsPerMinute),double(V.Consciousness),State.BloodLitres,Rate,State.TotalBloodLostLitres,
-        V.Perfusion,V.Pain*100,V.OxygenDeliveryIndex,V.WalkingCapacity*100,V.WorkCapacity*100};
+        V.Perfusion,V.Pain*100,V.OxygenDeliveryIndex,V.WalkingCapacity*100,V.WorkCapacity*100,
+        State.InternalLossLitres,State.ExternalLossLitres,State.InitialLossLitres};
     static_assert(UE_ARRAY_COUNT(Expected)==Count);
     for (int32 I=0; I<Count; ++I)
     {

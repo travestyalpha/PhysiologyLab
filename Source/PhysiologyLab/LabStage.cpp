@@ -121,6 +121,8 @@ void APhysiologyLabGameMode::CreateMannequins()
     Landing = LoadClip(TEXT("Jump/MM_Land"));
     USkeletalMesh* Manny = LoadObject<USkeletalMesh>(nullptr, TEXT("/Game/Characters/Mannequins/Meshes/SKM_Manny_Simple"));
     USkeletalMesh* Quinn = LoadObject<USkeletalMesh>(nullptr, TEXT("/Game/Characters/Mannequins/Meshes/SKM_Quinn_Simple"));
+    MannyAsset=Manny;
+    QuinnAsset=Quinn;
     ensureAlwaysMsgf(Manny && Quinn && Idle && Walk && Jog && Falling && Landing, TEXT("Lab mannequin content missing"));
     for (int32 Index = 0; Index < 2; ++Index)
     {
@@ -191,13 +193,8 @@ void APhysiologyLabGameMode::PrepareApparatus(FSubject& Subject)
     if (CaseIndex == 0)
     {
         const double H = Settings.Height * 100.0;
-        const FLinearColor PadColors[] = { FLinearColor(0.34f, 0.37f, 0.40f), FLinearColor(0.105f, 0.32f, 0.20f),
-            FLinearColor(0.07f, 0.29f, 0.56f) };
-        const int32 SurfaceIndex = static_cast<int32>(Settings.Surface);
-        AddShape(Rig, Cube, {-176, 0, 0.55}, {361, 330, 1.0}, PadColors[SurfaceIndex]);
         for (double Sign : {-1.0, 1.0})
         {
-            AddShape(Rig, Cube, {-177, Sign * 159, 1.2}, {340, 2, 0.3}, White);
             AddShape(Rig, Cube, {102, Sign * 73, H * 0.5}, {15, 12, H}, Steel);
         }
         AddShape(Rig, Cube, {89, 0, H - 6}, {176, 172, 12}, Steel);
@@ -207,10 +204,7 @@ void APhysiologyLabGameMode::PrepareApparatus(FSubject& Subject)
         {
             AddShape(Rig, Cube, {134, -79, Z}, {5, 9, 2.5}, Rubber);
         }
-        auto* Surface = NewObject<UPhysicalMaterial>(Subject.Actor);
-        Surface->Friction = SurfaceIndex == 0 ? 0.63f : SurfaceIndex == 1 ? 0.83f : 0.9f;
-        Surface->Restitution = SurfaceIndex == 2 ? 0.18f : 0.04f;
-        Subject.Actor->GetSkeletalMeshComponent()->SetPhysMaterialOverride(Surface);
+
     }
     else if (CaseIndex >= 2 && CaseIndex <= 8)
     {
@@ -263,4 +257,5 @@ void APhysiologyLabGameMode::PrepareApparatus(FSubject& Subject)
         AddShape(Rig, Cylinder, {0, 0, 0.5}, {248, 248, 0.7}, CaseIndex == 1 ? FLinearColor(0.11f, 0.38f, 0.56f) : Steel);
     }
     Rig.SetActorLocation(Subject.Origin);
+    if (CaseIndex==0) { PreparePad(Subject); }
 }
