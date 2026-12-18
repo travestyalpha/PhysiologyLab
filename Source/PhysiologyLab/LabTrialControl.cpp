@@ -2,6 +2,7 @@
 
 #include "HumanPhysiologyComponent.h"
 #include "UnrealClient.h"
+#include "Widgets/Layout/SScrollBox.h"
 
 bool APhysiologyLabGameMode::BeginTrial()
 {
@@ -13,6 +14,16 @@ bool APhysiologyLabGameMode::BeginTrial()
         return false;
     }
     Trial.Environment = SettingText();
+    Trial.Tracks[0].Name=PatientName(0);
+    if (Guided())
+    {
+        Trial.Tracks[1].Name=TEXT("Quinn B");
+        Trial.Reference=CoreCase;
+        Trial.Objective=CoreCase==0?TEXT("Compare the first contact, peak impulse and surface travel of both falls.") :
+            CoreCase==1?TEXT("Compare external loss and rate after a simulated first aid response in lane B.") :
+            TEXT("Compare temperature after a simulated first aid response in lane B. Both start after the same exposure.");
+        if (CoreCase>0) { Trial.Environment+=TEXT(" / A untreated / B ")+Choice(CoreCase); }
+    }
     if (CaseIndex==0)
     {
         Trial.Tracks[0].Name=PatientName(0);
@@ -129,7 +140,9 @@ void APhysiologyLabGameMode::CloseTrial(LabTrial::EStatus Status, const FString&
 void APhysiologyLabGameMode::ShowReview(bool bBranch)
 {
     bViewBranch=bBranch && Branch.Closed() && !Monitor.Restricted();
+    bConfirmLeave=bFinishRequested=false;
     bDebrief=true;
+    if (ReviewScroll) {ReviewScroll->ScrollToStart();}
     ReviewText=Reviewed().Review(Monitor.Restricted());
 }
 

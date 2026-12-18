@@ -19,7 +19,7 @@ namespace LabTrial
         if (Case==1) { return {25712295,TEXT("Wet clothing and insulation in a cold chamber. The lab uses a separate assumed cooling rate.")}; }
         if (Case>=2 && Case<=5) { return {12003882,TEXT("Driver air bags and mortality. Population evidence cannot predict an occupant injury.")}; }
         if (Case==9) { return {26808839,TEXT("Burn registry and cooling outcomes. No calibration of the modeled healing curve.")}; }
-        if (Case==6 || Case==12) { return {37596184,TEXT("Prehospital extremity trauma observations. Context for reviewing decisions only.")}; }
+        if (Case==6 || Case==12 || Case==14) { return {37596184,TEXT("Prehospital extremity trauma observations. Context for reviewing decisions only.")}; }
         if (Case==7) { return {24426956,TEXT("Mountain biking hand and wrist injury patterns. No estimate of risk at this road speed.")}; }
         if (Case==11) { return {2350156,TEXT("Shoulder and chest wall impalement case report. Anatomy differs from the lab arm case.")}; }
         return {21349628,TEXT("Major trauma registry. Compare trends cautiously. Vital signs cannot specify exact volume lost.")};
@@ -155,6 +155,15 @@ namespace LabTrial
     {
         bLearner |= Learner();
         FString Text = Plan + TEXT("    /    ") + Reason + TEXT("\n") + Objective;
+        if (!bLearner && !bBranch && Reference>=0 && Status==EStatus::Completed)
+        {
+            auto Read=[this](const FTrack& T){
+                return Reference==0?T.Impulse:Reference==1?1000.*T.Final.ExternalLossLitres:T.Final.CoreTemperatureC;
+            };
+            double A=Read(Tracks[0]), B=Read(Tracks[1]);
+            Text+=FString::Printf(TEXT("\n\n%s     /     A  %.2f     /     B  %.2f     /     B − A  %+.2f"),
+                Reference==0?TEXT("Peak impulse (N·s)"):Reference==1?TEXT("External loss (mL)"):TEXT("Core temperature (°C)"),A,B,B-A);
+        }
         for (int32 I=0; I<2; ++I)
         {
             const auto& Track = Tracks[I];
@@ -226,12 +235,18 @@ namespace LabTrial
         W->WriteValue(TEXT("reason"),Reason);
         W->WriteValue(TEXT("audience"),bLearner ? TEXT("Learner") : Role==EAccess::Instructor ? TEXT("Instructor") : TEXT("Sandbox"));
         W->WriteValue(TEXT("case"),Scenario.Name);
+        W->WriteValue(TEXT("maturity"),Reference>=0 ? TEXT("Reference / 1.0") : TEXT("Sandbox / experimental"));
+        if (Reference>=0)
+        {
+            W->WriteValue(TEXT("referenceId"),Reference==0?TEXT("fall"):Reference==1?TEXT("external"):TEXT("cold"));
+            W->WriteValue(TEXT("variable"),Reference==0?TEXT("landing surface"):TEXT("first aid timing in B versus no care in A"));
+        }
         W->WriteValue(TEXT("objective"),Objective);
         W->WriteValue(TEXT("endpoint"),Plan);
         W->WriteValue(TEXT("environment"),Environment);
         W->WriteValue(TEXT("engine"),FEngineVersion::Current().ToString());
-        W->WriteValue(TEXT("build"),TEXT("PhysiologyLab M3 / 3.0"));
-        W->WriteValue(TEXT("model"),TEXT("HumanPhysiology 0.3.0"));
+        W->WriteValue(TEXT("build"),TEXT("PhysiologyLab 1.0.0"));
+        W->WriteValue(TEXT("model"),TEXT("HumanPhysiology 1.0.0"));
         W->WriteValue(TEXT("review"),TEXT("Unreviewed simulation. No clinical or assessment validation."));
         W->WriteValue(TEXT("guideline"),TEXT("No protocol implemented. Jurisdiction and guideline version unassigned."));
         W->WriteValue(TEXT("limits"),TEXT("Authored cases and illustrative equipment. Contact and response estimates are provisional. Missing intervals stay unmeasured."));
@@ -242,6 +257,7 @@ namespace LabTrial
             W->WriteValue(TEXT("randomness"),TEXT("No stochastic injury draws. The scene solver is not seeded and can vary."));
             W->WriteValue(TEXT("comparison"),bBranch ?
                 FString::Printf(TEXT("%s / delay %.0f vs %.0f s. Same Quinn snapshot at %.3f s, same team, 4.5 s animation allowance and step grid. No later dispatches."),Team(Stage),Delay,Alternative,Cut)
+                : Reference==0 ? FString(TEXT("Matched release. A uses concrete. B uses the recorded surface. Neither lane receives care. Live frame timing affects the solver."))
                 : Tracks[0].Fall.Height>0 ? FString(TEXT("Shared height and requested pose. Compare the recorded rigs, pads and solver contacts below. Only B can receive care."))
                 : FString(TEXT("Same scenario and settings. A is the untreated reference. B can receive care. Body profiles and scene contacts are recorded separately.")));
             W->WriteValue(TEXT("branch"),bBranch);

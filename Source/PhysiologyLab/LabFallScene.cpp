@@ -14,7 +14,7 @@
 
 FString APhysiologyLabGameMode::PatientName(int32 I) const
 {
-    return I==1 ? TEXT("Quinn") : CaseIndex==0 && Settings.bTwin ? TEXT("Quinn A") : TEXT("Manny");
+    return I==1 ? TEXT("Quinn") : Settings.bTwin ? TEXT("Quinn A") : TEXT("Manny");
 }
 
 void APhysiologyLabGameMode::PreparePad(FSubject& Subject)

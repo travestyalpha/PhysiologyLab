@@ -625,6 +625,20 @@ void APhysiologyLabGameMode::ResetMonitor()
     if (MonitorWidget) { MonitorWidget->Refresh(); }
 }
 
+void APhysiologyLabGameMode::SetupTrends(int32 Index)
+{
+    using namespace LabMonitor;
+    Monitor.SetProfile(All);
+    Monitor.bCompare=Index>=0;
+    Monitor.Window=Index==2 ? 3600. : Index<0 ? 30. : 300.;
+    if (Index>=0)
+    {
+        Monitor.Layout.Pinned=Index==0 ? Bit(Pain)|Bit(Walking) :
+            Index==1 ? Bit(TotalLoss)|Bit(ExternalLoss)|Bit(LossRate) : Bit(Temperature)|Bit(Pulse);
+    }
+    if (MonitorWidget) {MonitorWidget->ShowPage(Index==1?3:0);}
+}
+
 void APhysiologyLabGameMode::ShowLossTrends()
 {
     if (MonitorWidget && Monitor.Layout.Profile==LabMonitor::All && !Monitor.Restricted())

@@ -386,13 +386,16 @@ TSharedRef<SWidget> APhysiologyLabGameMode::BuildOverlay()
     }
     Picker->SetMenuContent(SNew(SBox).WidthOverride(255).MaxDesiredHeight(430)[Cases]);
     const auto DropOnly = [this] { return CaseIndex == 0 ? EVisibility::Visible : EVisibility::Collapsed; };
-    const auto AfterContact = [this] { return CanTreat() ? EVisibility::Visible : EVisibility::Collapsed; };
+    const auto AfterContact = [this] { return !Guided() && CanTreat() ? EVisibility::Visible : EVisibility::Collapsed; };
 
     TSharedRef<SVerticalBox> Header = SNew(SVerticalBox)
         + SVerticalBox::Slot().AutoHeight()
         [
             SNew(SWrapBox).UseAllottedSize(true)
-            + SWrapBox::Slot().Padding(0, 0, 12, 4).VAlign(VAlign_Center)[Copy(Static(TEXT("PHYSIOLOGY LAB")), 11, Mint, true)]
+            + SWrapBox::Slot().Padding(0, 0, 12, 4).VAlign(VAlign_Center)[Copy(Static(TEXT("EXPERIMENTAL")), 11, Mint, true)]
+            + SWrapBox::Slot().Padding(0,0,8,4)[SNew(SBox).Visibility_Lambda([this]{
+                return Monitor.GetAccess()==LabMonitor::EAccess::Sandbox && !Trial.Active()?EVisibility::Visible:EVisibility::Collapsed;
+            })[Action(Static(TEXT("Cases")),[this]{ToLibrary();})]]
             + SWrapBox::Slot().Padding(0, 0, 10, 4)[SNew(SBox).WidthOverride(222)[Picker]]
             + SWrapBox::Slot().Padding(0, 0, 8, 4).VAlign(VAlign_Center)
             [
@@ -526,7 +529,7 @@ TSharedRef<SWidget> APhysiologyLabGameMode::BuildOverlay()
         + SVerticalBox::Slot().AutoHeight()[Panel(Header, FMargin(12, 9))]
         + SVerticalBox::Slot().FillHeight(1)[SNullWidget::NullWidget]
         + SVerticalBox::Slot().AutoHeight()[Panel(Transport, FMargin(12, 8))];
-    Controls->SetVisibility(EVisibility::SelfHitTestInvisible);
+    Controls->SetVisibility(TAttribute<EVisibility>::CreateLambda([this]{return Guided()?EVisibility::Collapsed:EVisibility::SelfHitTestInvisible;}));
 
     TSharedRef<SWrapBox> CareButtons = SNew(SWrapBox).UseAllottedSize(true);
     for (int32 Stage = 0; Stage < 4; ++Stage)
@@ -611,6 +614,7 @@ TSharedRef<SWidget> APhysiologyLabGameMode::BuildOverlay()
             SNew(SOverlay)
             + SOverlay::Slot()[SNew(SLabView).Lab(this)]
             + SOverlay::Slot()[Controls]
+            + SOverlay::Slot()[BuildCoreControls()]
         ]
         + SHorizontalBox::Slot().AutoWidth()
         [
@@ -622,9 +626,9 @@ TSharedRef<SWidget> APhysiologyLabGameMode::BuildOverlay()
             SNew(SBox).WidthOverride(RecordWidth)
             .Visibility_Lambda([this]{ return bShowRecords ? EVisibility::Visible : EVisibility::Collapsed; })[Panel(Report, FMargin(15, 14))]
         ];
-    return SNew(SOverlay)
+    return WrapCore(SNew(SOverlay)
         + SOverlay::Slot()[Workspace]
-        + SOverlay::Slot()[BuildDebrief()];
+        + SOverlay::Slot()[BuildDebrief()]);
 }
 
 TSharedRef<SWidget> APhysiologyLabGameMode::BuildDebrief()
@@ -636,6 +640,7 @@ TSharedRef<SWidget> APhysiologyLabGameMode::BuildDebrief()
     const auto Visible=[](bool On){return On?EVisibility::Visible:EVisibility::Collapsed;};
     auto Details=SNew(SScrollBox)
         + SScrollBox::Slot().Padding(0,0,18,12)[Copy(Live([this]{return ReviewText;}),12)];
+    ReviewScroll=Details;
     auto BranchBar=SNew(SWrapBox).UseAllottedSize(true)
         + SWrapBox::Slot().Padding(0,0,10,5).VAlign(VAlign_Center)[Copy(Live([this]{
             return FString::Printf(TEXT("QUINN    /    %s    /    First dispatch %.0f min    /    Compare 70 min"),LabTrial::Team(Trial.Stage),Trial.Delay/60);
@@ -645,7 +650,7 @@ TSharedRef<SWidget> APhysiologyLabGameMode::BuildDebrief()
         })]
         + SWrapBox::Slot().Padding(0,0,6,5)[Action(FText::FromString(TEXT("Compare delays")),[this,Details]{ BranchTrial(); Details->ScrollToStart(); },true)];
     BranchBar->SetVisibility(TAttribute<EVisibility>::CreateLambda([this,Visible]{
-        return Visible(!bViewBranch && FirstDispatch && Trial.bSaved && !Monitor.Restricted() && Trial.Status==LabTrial::EStatus::Completed);
+        return Visible(!Guided() && !bViewBranch && FirstDispatch && Trial.bSaved && !Monitor.Restricted() && Trial.Status==LabTrial::EStatus::Completed);
     }));
     auto Buttons=SNew(SWrapBox).UseAllottedSize(true)
         + SWrapBox::Slot().Padding(0,0,8,4)[SNew(SBox).Visibility_Lambda([this,Visible]{return Visible(Reviewed().bSaved);})
@@ -659,9 +664,13 @@ TSharedRef<SWidget> APhysiologyLabGameMode::BuildDebrief()
             [Action(FText::FromString(TEXT("Retry save")),[this]{ Reviewed().Save(); },true)]]
         + SWrapBox::Slot().Padding(0,0,8,4)[SNew(SBox).Visibility_Lambda([this,Visible]{return Visible(bViewBranch && !NeedsSave());})
             [Action(FText::FromString(TEXT("Original trial")),[this,Details]{ShowReview(false);Details->ScrollToStart();})]]
-        + SWrapBox::Slot().Padding(0,0,8,4)[SNew(SBox).Visibility_Lambda([this,Visible]{return Visible(!NeedsSave());})
+        + SWrapBox::Slot().Padding(0,0,8,4)[SNew(SBox).Visibility_Lambda([this,Visible]{return Visible(Guided() && !NeedsSave());})
+            [Action(FText::FromString(TEXT("Repeat   R")),[this,Details]{Details->ScrollToStart();StartCore(CoreCase);})]]
+        + SWrapBox::Slot().Padding(0,0,8,4)[SNew(SBox).Visibility_Lambda([this,Visible]{return Visible(Guided() && !NeedsSave());})
+            [Action(FText::FromString(TEXT("Cases   Esc")),[this,Details]{Details->ScrollToStart();ToLibrary();})]]
+        + SWrapBox::Slot().Padding(0,0,8,4)[SNew(SBox).Visibility_Lambda([this,Visible]{return Visible(!Guided() && !NeedsSave());})
             [Action(FText::FromString(TEXT("Back to lab")),[this,Details]{ bDebrief=false; Details->ScrollToStart(); })]]
-        + SWrapBox::Slot().Padding(0,0,8,4)[SNew(SBox).Visibility_Lambda([this,Visible]{return Visible(!NeedsSave());})
+        + SWrapBox::Slot().Padding(0,0,8,4)[SNew(SBox).Visibility_Lambda([this,Visible]{return Visible(!Guided() && !NeedsSave());})
             [Action(FText::FromString(TEXT("New setup")),[this,Details]{ Details->ScrollToStart(); LoadCase(CaseIndex); })]];
     return SNew(SBorder).Visibility_Lambda([this,Visible]{return Visible(bDebrief);})
         .BorderImage(FCoreStyle::Get().GetBrush(TEXT("WhiteBrush"))).BorderBackgroundColor(FLinearColor(0.004f,0.009f,0.016f,0.78f))
@@ -679,7 +688,7 @@ TSharedRef<SWidget> APhysiologyLabGameMode::BuildDebrief()
                 }),19,Paper,true)]
                 + SVerticalBox::Slot().AutoHeight().Padding(0,0,0,14)[Copy(Live([this]{
                     return Monitor.Restricted()?FString(TEXT("Observation record    /    Only measured values are included.")):
-                        FString(TEXT("Simulation estimates    /    No clinical validation    /    Replay uses recorded samples."));
+                        FString(Guided()?TEXT("Simulation only    /    No clinical validation    /    PgUp + PgDn scroll    /    O opens replay    /    T retries save"):TEXT("Simulation estimates    /    No clinical validation    /    Replay uses recorded samples."));
                 }),11,Cool)]
                 + SVerticalBox::Slot().FillHeight(1)[Details]
                 + SVerticalBox::Slot().AutoHeight().Padding(0,12,0,5)[BranchBar]

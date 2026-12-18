@@ -47,6 +47,8 @@ const TArray<FLabCase>& GetLabCases()
         { TEXT("Projectile injury | Torso"), TEXT("An authored penetrating-wound pattern with concealed hemorrhage."), {
             {R::Abdomen, I::PenetratingWound, TEXT("Abdominal wall"), 0.42, 0.32, 0.58},
             {R::Abdomen, I::InternalBleeding, TEXT("Abdomen, internal"), 0.73, 2.2} } },
+        { TEXT("External bleeding"), TEXT("A single authored left forearm wound. Compare external loss at the same time."), {
+            {R::LeftArm, I::Laceration, TEXT("Left forearm"), 0.78, 1.2} } },
         };
         // Explicit synthetic onset amounts. These are test inputs, not measured wound volumes.
         for (auto& Case : Definitions)

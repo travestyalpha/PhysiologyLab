@@ -29,6 +29,7 @@ class ALabPlayerController : public APlayerController
     GENERATED_BODY()
 public:
     ALabPlayerController() { bShouldPerformFullTickWhenPaused = true; }
+    virtual bool InputKey(const FInputKeyEventArgs& Params) override;
 };
 
 UCLASS()
@@ -44,6 +45,39 @@ public:
 
 private:
     friend class SLabView;
+    friend class SCoreRoot;
+    friend class ALabPlayerController;
+    bool bLibrary=false, bFocusMode=false, bConfirmLeave=false, bFinishRequested=false;
+    int32 CoreCase=INDEX_NONE, RecoveredRuns=0;
+    int32 Options[3]={0,0,0};
+    bool Guided() const {return CoreCase>=0;}
+    FString Choice(int32 Index) const;
+    FString CoreStatus() const;
+    void ToLibrary();
+    void Sandbox();
+    void StartCore(int32 Index);
+    void FinishCore();
+    void ChangeOption(int32 Index);
+    void OpenHistory();
+    bool CoreKey(FKey Key);
+    void CoreSmoke();
+    void SetupTrends(int32 Index);
+    TSharedRef<SWidget> WrapCore(TSharedRef<SWidget> Contents);
+    TSharedRef<SWidget> BuildLibrary();
+    TSharedRef<SWidget> BuildCoreControls();
+    TSharedPtr<SScrollBox> ReviewScroll;
+    bool bCoreSmoke=false, bProfiling=false, bPairProfile=false;
+    void ProfilePair();
+    void Headless();
+    void BeginProfile();
+    void RunProfile();
+    UPROPERTY() TArray<TObjectPtr<ASkeletalMeshActor>> ProfileActors;
+    UPROPERTY() TArray<TObjectPtr<UHumanPhysiologyComponent>> ProfilePatients;
+    TArray<double> ProfileTimes;
+    double ProfileLast=0, ProfileTime=0;
+    int32 ProfileFrame=0, ProfileIndex=0;
+    uint64 ProfileMemory=0;
+    FString ProfileResults;
     friend class SLabMonitorPanel;
     friend class SMonitorTrace;
     TSharedPtr<class SLabMonitorPanel> MonitorWidget;

@@ -32,10 +32,19 @@ APhysiologyLabGameMode::APhysiologyLabGameMode()
 void APhysiologyLabGameMode::StartPlay()
 {
     Super::StartPlay();
+    bPairProfile=FParse::Param(FCommandLine::Get(),TEXT("LabPair"));
+    bCoreSmoke=FParse::Param(FCommandLine::Get(),TEXT("CoreCheck"));
+    bProfiling=FParse::Param(FCommandLine::Get(),TEXT("LabProfile"));
+    if (FParse::Param(FCommandLine::Get(),TEXT("LabHeadless"))) {Headless();return;}
     BuildStage();
     CreateMannequins();
     Monitor.Initialize();
+    if (bProfiling) { BeginProfile(); return; }
     const int32 Recovered = LabTrial::Recover(LabTrial::Root(),Monitor.GetAccess());
+    RecoveredRuns=Recovered;
+    const auto* Cmd=FCommandLine::Get();
+    bLibrary=Monitor.GetAccess()==LabMonitor::EAccess::Sandbox && !FParse::Param(Cmd,TEXT("Sandbox")) &&
+        !FCString::Stristr(Cmd,TEXT("Smoke"));
     if (Recovered) { UE_LOG(LogTemp,Display,TEXT("Recovered %d interrupted lab runs"),Recovered); }
     LoadCase(0);
     ConnectViewport();
@@ -49,9 +58,9 @@ void APhysiologyLabGameMode::ConnectViewport()
     if (!Viewport || !Controller || !Controller->IsLocalController()) { return; }
     Controller->SetViewTarget(Camera);
     Controller->bShowMouseCursor = true;
-    Controller->SetInputMode(FInputModeGameAndUI().SetHideCursorDuringCapture(false)
-        .SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock));
     Overlay = BuildOverlay();
+    Controller->SetInputMode(FInputModeGameAndUI().SetWidgetToFocus(Overlay).SetHideCursorDuringCapture(false)
+        .SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock));
     Viewport->AddViewportWidgetContent(Overlay.ToSharedRef(), 10);
     UE_LOG(LogTemp, Display, TEXT("Physiology Lab attached the patient readout and treatment controls"));
 }
@@ -67,6 +76,7 @@ void APhysiologyLabGameMode::EndPlay(const EEndPlayReason::Type EndPlayReason)
     Overlay.Reset();
     MonitorWidget.Reset();
     Readout.Reset();
+    ReviewScroll.Reset();
     Super::EndPlay(EndPlayReason);
 }
 
@@ -125,7 +135,7 @@ void APhysiologyLabGameMode::LoadCase(int32 Index)
         Mesh->SetAllBodiesSimulatePhysics(false);
         Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
         Mesh->SetAllBodiesPhysicsBlendWeight(0.0f);
-        auto* Asset=(&Subject==&Subjects[1] || (Index==0 && Settings.bTwin))?QuinnAsset.Get():MannyAsset.Get();
+        auto* Asset=(&Subject==&Subjects[1] || (Settings.bTwin))?QuinnAsset.Get():MannyAsset.Get();
         if (Mesh->GetSkeletalMeshAsset()!=Asset)
         {
             Mesh->SetSkeletalMesh(Asset);
@@ -150,6 +160,7 @@ void APhysiologyLabGameMode::LoadCase(int32 Index)
 void APhysiologyLabGameMode::Tick(float DeltaSeconds)
 {
     Super::Tick(DeltaSeconds);
+    if (bProfiling) { RunProfile(); return; }
     if (!Overlay) { ConnectViewport(); }
     if (!bStarted && CaseIndex >= 2 && CaseIndex <= 7)
     {
@@ -174,13 +185,16 @@ void APhysiologyLabGameMode::Tick(float DeltaSeconds)
         if (bRunning && bAutoMedic && !bAutoSent && CanTreat())
         {
             bAutoSent = true;
-            Dispatch(ELabCareStage::Paramedic);
+            Dispatch(Guided()?ELabCareStage::FirstAid:ELabCareStage::Paramedic);
         }
         if (bRunning && bResponding) { AnimateMedic(DeltaSeconds); }
         RefreshPatients();
     }
+    if (bFinishRequested && CanTreat() && (!bAutoMedic || bAutoSent)) {FinishCore();}
     AimCamera();
     UpdateGlows();
+    if (bCoreSmoke) { CoreSmoke(); }
+    if (bPairProfile) {ProfilePair();}
 #if WITH_DEV_AUTOMATION_TESTS
     if (FParse::Param(FCommandLine::Get(),TEXT("EvidenceSmoke"))) { EvidenceSmoke(); }
     if (FParse::Param(FCommandLine::Get(),TEXT("FallSmoke"))) { FallSmoke(); }

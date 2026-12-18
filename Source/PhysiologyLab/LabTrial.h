@@ -67,7 +67,7 @@ namespace LabTrial
         FString Id, Parent, StartUTC, EndUTC, Reason, Objective, Plan, Environment;
         FString Folder, Journal, SaveError;
         FLabCase Scenario = {};
-        int32 CaseIndex = 0, Minutes = 0;
+        int32 CaseIndex = 0, Minutes = 0, Reference = INDEX_NONE;
         int32 Seed = 0; // The authored model makes no random draws. Chaos runs separately.
         double Delay = 0, Alternative = 0, Cut = 0;
         bool bBranch = false, bSaved = false, bOverflow = false, bAbandoned = false;

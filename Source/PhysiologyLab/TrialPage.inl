@@ -7,6 +7,7 @@ TEXT(R"PAGE(<!doctype html>
 header{background:#11293a;color:white;border-top:5px solid #18cbb5}header small{color:#7decd9}small,h3{font-weight:700;letter-spacing:.1em;text-transform:uppercase;font-size:12px}h1{font-size:clamp(25px,4vw,36px);margin:10px 0 1px;letter-spacing:-.03em}h2{font-size:20px;margin:0 0 10px}h3{margin:0 0 7px;color:#176b68}
 aside{float:right;text-align:right;line-height:2.2}#state{background:#23495a;border-radius:6px;padding:6px 14px;font-weight:600}header p{color:#c7dbe6;margin:5px 0}section,article{background:white;border-radius:11px;border:1px solid #d3dfe6;padding:20px 23px;margin:0 0 16px;overflow:auto}.pair{display:grid;gap:16px;grid-template-columns:1fr 1fr}.pair article{border-top:4px solid #087e79}.pair article+article{border-color:#975621}
 button,select{border:1px solid #a2b6c2;background:white;font:600 14px "Segoe UI";color:#132f41;padding:8px 13px;border-radius:6px;cursor:pointer}button:hover,select:hover{background:#d2f3ed}button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #1a9d91}#play{background:#126c69;color:white;border-color:#126c69}p{margin:6px 0}.fine,td span{font-size:13px;color:#496272}b{font-weight:650}.row{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.row>*{margin:0}.spread{justify-content:space-between}input{flex:1;min-width:110px;accent-color:#087e79}svg{display:block;width:100%;margin:10px 0}svg text{font:13px "Segoe UI";fill:#4f6575}.stats{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;background:#f1f6f8;padding:11px 16px;border-radius:7px}.stats strong{display:block;font-size:21px}.stats>div:nth-child(1){color:#07645e}.stats>div:nth-child(2){color:#8d4c1b}table{width:100%;border-collapse:collapse;font-size:14px}th,td{text-align:right;padding:7px 9px;border-bottom:1px solid #e2eaee}th{color:#385667;background:#f1f6f8}th:first-child,td:first-child,.events td:last-child,.events th:last-child{text-align:left}.events td:first-child{width:115px}.events td:nth-child(2){text-align:left;width:160px}td span{display:block}a{color:#016f69}footer{overflow-wrap:anywhere;color:#496272;font-size:13px}#note{margin:10px 0 0}
+button:focus-visible,select:focus-visible,input:focus-visible,a:focus-visible{outline:3px solid #1470c5;outline-offset:3px}
 @media(max-width:720px){main,header>div{padding:14px}.pair{grid-template-columns:1fr;gap:0}section,article{padding:13px}aside{float:none;display:flex;gap:12px;align-items:center}aside br{display:none}.stats{font-size:12px}.stats strong{font-size:16px}}
 @media print{@page{margin:13mm;size:auto}body{background:white;font-size:10pt}main,header>div{padding:6px}header,header small,header p,#state{background:white;color:#142c3e}button,input,.controls{display:none}.events td{font-size:8pt}#events{break-inside:avoid}section,article{padding:10px;border:0;overflow:visible;margin:0 0 10px}tr,article,svg,.summary,#playback{break-inside:avoid}h2,h3{break-after:avoid}td,th{padding:3px;font-size:9pt}td span,.fine{font-size:8pt}.pair{grid-template-columns:1fr 1fr}a{color:inherit}select{appearance:none;border:0}#playback{break-before:avoid}*{print-color-adjust:exact}}
 </style></head><body>
@@ -32,9 +33,9 @@ const states=['Alert','Impaired','Confused','Unresponsive','Dead'], label=i=>'AB
 const fmt=(c,v)=>v==null?'—':c===5?states[v]:v.toFixed(channels[c].digits);
 const pad=x=>String(Math.floor(x)).padStart(2,'0'), time=s=>{const t=Math.round(s*100);return (t>=360000?pad(t/360000)+':':'')+pad(t%360000/6000)+':'+pad(t%6000/100)+'.'+pad(t%100)};
 const table=(root,head,cls='')=>{const t=add(root,'table','',cls),h=t.createTHead().insertRow();head.forEach(v=>add(h,'th',v));return t.createTBody()};
-set('state',d.status);set('brand','PhysiologyLab    /    '+d.audience+'    /    '+(d.branch?'Delay comparison':'Trial record'));
+set('state',d.status);set('brand','PhysiologyLab    /    '+d.audience+'    /    '+(d.branch?'Delay comparison':d.maturity||'Trial record'));
 set('name',d.case);set('plan',[d.environment,d.endpoint].filter(Boolean).join('    ·    '));set('reason',d.reason);
-set('objective',d.objective||'Incomplete record');set('comparison',d.comparison||'Only available observations are shown.');set('limit',d.review);
+set('objective',d.objective||'Incomplete record');set('comparison',(d.variable?'Compare '+d.variable+'. ':'')+(d.comparison||'Only available observations are shown.'));set('limit',d.review);
 document.title=d.case+' · '+d.id.slice(0,8);$('print').onclick=()=>window.print();
 const events=d.events.map(e=>[e.s,e.track<0?'Both':label(e.track),e.action]);
 tracks.forEach((t,i)=>{
@@ -66,7 +67,7 @@ set('meta',[d.id,d.parent?'Parent '+d.parent:'',d.startUtc+' → '+d.endUtc,d.bu
 )PAGE")
 TEXT(R"PAGE(const axis=[...new Set(tracks.flatMap(t=>t.rows.map(r=>r[0])))].sort((a,b)=>a-b);
 const start=axis[0]||0,end=axis.at(-1)||0,X=v=>89+893*(v-start)/Math.max(.00001,end-start);
-const select=$('channel'),seek=$('seek'),svg=$('plot');let channel=d.branch?8:0,timer;
+const select=$('channel'),seek=$('seek'),svg=$('plot');let channel=d.branch?8:d.referenceId==='external'?15:d.referenceId==='cold'?1:d.referenceId==='fall'?10:0,timer;
 channels.forEach((c,i)=>{const opt=add(select,'option',c.name+' · '+c.unit);opt.value=i});
 select.value=channel;seek.max=Math.max(0,axis.length-1);seek.value=seek.max;
 const find=(a,t)=>{let l=0,h=a.length;while(l<h){let m=(l+h)>>1;if(a[m][0]<=t)l=m+1;else h=m}return a[l-1]};

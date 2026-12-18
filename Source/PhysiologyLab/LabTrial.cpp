@@ -212,14 +212,23 @@ namespace LabTrial
             if (!Both && bLearner!=Learner()) { continue; }
             const FString To = Bundle(bLearner);
             const FString From = Folder/TEXT("Pending")/(bLearner ? TEXT("Learner") : *Shelf(Role))/(Id+TEXT(".writing"));
-            if (Files.DirectoryExists(*To))
-            {
-                FString Key;
-                if (!FFileHelper::LoadFileToString(Key,*(To/TEXT("complete.txt"))) || !Key.StartsWith(Id+TEXT("\n"))) { return false; }
-                continue;
-            }
             FString Json,Csv,Html;
             Export(bLearner,Json,Csv,Html);
+            if (Files.DirectoryExists(*To))
+            {
+                auto Matches=[&To](const TCHAR* Name,const FString& Expected)
+                {
+                    FString Data;
+                    return FFileHelper::LoadFileToString(Data,*(To/Name)) && Data.Equals(Expected,ESearchCase::CaseSensitive);
+                };
+                if (!Matches(TEXT("complete.txt"),Manifest) || !Matches(TEXT("record.json"),Json)
+                    || !Matches(TEXT("samples.csv"),Csv) || !Matches(TEXT("report.html"),Html))
+                {
+                    SaveError=TEXT("A different or incomplete bundle already exists. Move it aside and retry.");
+                    return false;
+                }
+                continue;
+            }
             if (!Files.MakeDirectory(*From,true) || !Files.MakeDirectory(*FPaths::GetPath(To),true)
                 || !Write(From/TEXT("record.json"),Json) || !Write(From/TEXT("samples.csv"),Csv)
                 || !Write(From/TEXT("report.html"),Html) || !Write(From/TEXT("complete.txt"),Manifest)

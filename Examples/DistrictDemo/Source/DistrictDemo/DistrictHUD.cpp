@@ -25,7 +25,7 @@ void ADistrictHUD::DrawHUD()
         DrawLine(X+S*A,Y+S*B,X+S*C,Y+S*D,Color,S*Width);
     };
     DrawRect(Base,0,0,Canvas->SizeX,Canvas->SizeY);
-    Text(44,23,TEXT("HUMAN PHYSIOLOGY     /     PORTABLE BETA     +     0.3"),.97,Accent[0]);
+    Text(44,23,TEXT("HUMAN PHYSIOLOGY     /     RUNTIME     /     1.0.0"),.97,Accent[0]);
     Text(42,48,TEXT("Crosswalk  /  same event, three models"),2.04,Ink);
     const int32 T=int32(Mode->People[0]->GetPatientTime());
     Text(1003,29,Mode->bPlaying?TEXT("RUNNING    60x"):TEXT("PAUSED"),1,Accent[0]);

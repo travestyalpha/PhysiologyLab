@@ -201,7 +201,8 @@ void APhysiologyLabGameMode::FinishCare()
         }
     }
     RefreshPatients();
-    Run(false);
+    // Guided comparisons run to a timed endpoint. Manual setups pause to choose the next intervention.
+    Run(Guided());
 }
 
 void APhysiologyLabGameMode::PoseRider(FSubject& Subject, double SinceContact)
