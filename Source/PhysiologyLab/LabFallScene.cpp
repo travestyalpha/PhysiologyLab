@@ -63,6 +63,8 @@ void APhysiologyLabGameMode::ReadFallMotion(int32 I)
     auto& S=Subjects[I];
     if (!S.bReleased || !S.Pad || (S.bContact && SceneSeconds-S.ContactTime>1.25)) {return;}
     auto& F=Trial.Tracks[I].Fall;
+    // Capture the game interval even when the joint recorder skips a frame.
+    F.Frames.Add(LabFall::FGameFrame{SceneSeconds,GetWorld()->GetDeltaSeconds(),bSlow?0.25:1.0});
     if (F.Pad.Cm>0)
     {
         const double Travel=-S.Pad->GetComponentLocation().Z-F.Pad.Cm/2;

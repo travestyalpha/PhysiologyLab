@@ -203,6 +203,7 @@ namespace ImpactChecks
         T.Fall.bPhysics=true;
         T.Fall.Hits.AddDefaulted_GetRef().Bone=TEXT("private_bone");
         T.Fall.Poses.AddDefaulted_GetRef().Seconds=1.;
+        T.Fall.Frames.Add(LabFall::FGameFrame{1.,1./240.,.25});
         T.Finish(*B);
         M.Capture(0,T.Final,B->GetVitals(),true,true);
         Run.Sample(0,M);
@@ -210,13 +211,13 @@ namespace ImpactChecks
         FString J,C,H;
         Run.Export(false,J,C,H);
         TestTrue(TEXT("Full record includes source and history"),J.Contains(TEXT("private_bone")) &&
-            C.Contains(TEXT("Internal loss")) && C.Contains(TEXT("External loss")) && H.Contains(TEXT("Replay impact")));
+            J.Contains(TEXT("gameFrames")) && C.Contains(TEXT("Internal loss")) && C.Contains(TEXT("External loss")) && H.Contains(TEXT("Replay impact")));
         Run.Export(true,J,C,H);
         for (const FString* File : {&J,&C,&H})
         {
             TestFalse(TEXT("Learner excludes solver and private loss data"),File->Contains(TEXT("private_bone")) ||
                 File->Contains(TEXT("Internal loss")) || File->Contains(TEXT("externalLossLitres")) ||
-                File->Contains(TEXT("floorDeposits")) || File->Contains(TEXT("impactPlay")));
+                File->Contains(TEXT("gameFrames")) || File->Contains(TEXT("floorDeposits")) || File->Contains(TEXT("impactPlay")));
         }
         const auto& Sample=M.Latest(0);
         TestTrue(TEXT("Initial measurement reaches all totals"),Sample.Values[LabMonitor::ExternalLoss]==.02 &&

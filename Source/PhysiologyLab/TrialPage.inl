@@ -165,7 +165,13 @@ if(tracks.every(t=>t.fall)&&tracks.some(t=>t.fall.poses.length)){
    if(go){pauseDrop();picked=[i,hit];pos.value=hit.sceneS-f.releaseS+.0001;render()} else if(!hit.beforeMps){ detail.textContent+=' · unmeasured velocity'; }
   }
   list.onchange=()=>inspect(true);inspect(false);
-  add(card,'div',f.contacts.length+' callbacks · '+f.omitted+' omitted · '+f.poses.length+' frames','fine');
+  add(card,'div',f.contacts.length+' callbacks · '+f.omitted+' omitted · '+f.poses.length+' poses','fine');
+  if(f.assigned)add(card,'div','Assigned · '+f.assigned,'fine');
+  if(f.gameFrames?.length){
+   const speeds=[...new Set(f.gameFrames.map(r=>r[2]))], dt=f.gameFrames.map(r=>r[1]*1000);
+   const lo=Math.min(...dt).toFixed(2),hi=Math.max(...dt).toFixed(2);
+   add(card,'div','Live '+speeds.join('× / ')+'× · game frame '+lo+(lo===hi?'':'–'+hi)+' ms','fine');
+  }
   return list
  });
  function render(){

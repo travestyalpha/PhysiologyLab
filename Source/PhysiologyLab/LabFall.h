@@ -40,6 +40,11 @@ namespace LabFall
         TArray<FVector> Points;
     };
 
+    struct FGameFrame
+    {
+        double SceneS, DeltaS, LiveSpeed;
+    };
+
     struct FHistory
     {
         FSurface Pad;
@@ -50,6 +55,8 @@ namespace LabFall
         int32 Omitted = 0;
         TArray<FContact> Hits;
         TArray<FPose> Poses;
+        TArray<FGameFrame> Frames;
+        FString Assigned;
         FString Match() const;
         FString Summary() const;
         bool Append(const FContact& C, FLabCase& Actual);

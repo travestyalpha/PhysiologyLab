@@ -26,6 +26,15 @@ bool APhysiologyLabGameMode::BeginTrial()
             F.Requested=Settings.Landing;
             F.Pad=LabFall::Surface(Settings,I);
             F.bPhysics=Settings.bPhysics;
+            if (!F.bPhysics)
+            {
+                F.Assigned=LabFall::KindName(Settings.AuthoredKind);
+                if (Settings.AuthoredKind)
+                {
+                    F.Assigned+=TEXT(" / ");
+                    F.Assigned+=LabFall::Site(EHumanRegion(Settings.AuthoredSite));
+                }
+            }
         }
     }
     if (Monitor.IsInstructor() && !Monitor.Restricted()) { Trial.Overrides.Add(TEXT("Instructor reveal active at start")); }

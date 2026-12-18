@@ -68,6 +68,18 @@ namespace LabTrial
         W->WriteValue(TEXT("peakTravelCm"),F.PeakTravel);
         W->WriteValue(TEXT("peakReboundCm"),F.PeakRebound);
         W->WriteValue(TEXT("releaseS"),F.ReleaseTime);
+        if (!F.bPhysics) { W->WriteValue(TEXT("assigned"),F.Assigned); }
+        W->WriteValue(TEXT("frameLayout"),TEXT("scene seconds, game interval seconds, selected live speed"));
+        W->WriteArrayStart(TEXT("gameFrames"));
+        for (const auto& Frame : F.Frames)
+        {
+            W->WriteArrayStart();
+            W->WriteValue(Frame.SceneS);
+            W->WriteValue(Frame.DeltaS);
+            W->WriteValue(Frame.LiveSpeed);
+            W->WriteArrayEnd();
+        }
+        W->WriteArrayEnd();
         W->WriteValue(TEXT("launchMps"),F.LaunchMps.ToString());
         W->WriteValue(TEXT("spinDegS"),F.SpinDeg.ToString());
         W->WriteValue(TEXT("rules"),TEXT("First qualifying callback per mapped region. Score = 0.5 × downward relative approach × absolute vertical impulse. Minimum approach 0.75 m/s and score 55. Limb fracture from 150, trunk internal loss from 210, otherwise contusion. Simulation settings only."));
