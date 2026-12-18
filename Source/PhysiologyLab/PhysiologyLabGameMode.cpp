@@ -33,6 +33,7 @@ void APhysiologyLabGameMode::StartPlay()
     Super::StartPlay();
     BuildStage();
     CreateMannequins();
+    Monitor.Initialize();
     LoadCase(0);
     ConnectViewport();
     UE_LOG(LogTemp, Display, TEXT("Physiology Lab ready: %d scenarios, Manny and Quinn"), GetLabCases().Num());
@@ -59,6 +60,7 @@ void APhysiologyLabGameMode::EndPlay(const EEndPlayReason::Type EndPlayReason)
         GetWorld()->GetGameViewport()->RemoveViewportWidgetContent(Overlay.ToSharedRef());
     }
     Overlay.Reset();
+    MonitorWidget.Reset();
     Readout.Reset();
     Super::EndPlay(EndPlayReason);
 }
@@ -79,6 +81,7 @@ void APhysiologyLabGameMode::Replay()
 
 void APhysiologyLabGameMode::LoadCase(int32 Index)
 {
+    ResetMonitor();
     CaseIndex = Index;
     SceneSeconds = 0.0;
     CareSeconds = 0.0;
@@ -113,6 +116,7 @@ void APhysiologyLabGameMode::LoadCase(int32 Index)
         PrepareApparatus(Subject);
         PoseScene(Subject);
     }
+    for (int32 I=0; I<2; ++I) { SampleMonitor(I); }
     if (Readout) { Readout->ScrollToStart(); }
     RefreshPatients();
     AimCamera(true);
@@ -138,6 +142,7 @@ void APhysiologyLabGameMode::Tick(float DeltaSeconds)
                 const bool bSettled = SceneSeconds >= Subject.ContactTime + 2.5;
                 const double Rate = bSettled && !bResponding ? ClinicalRate : 1.0;
                 Subject.Body->AdvanceSimulation(DeltaSeconds * Rate);
+                SampleMonitor(&Subject == &Subjects[0] ? 0 : 1, false);
             }
         }
         if (bAutoMedic && !bAutoSent && CanTreat())
@@ -151,6 +156,9 @@ void APhysiologyLabGameMode::Tick(float DeltaSeconds)
     AimCamera();
     UpdateGlows();
 #if WITH_DEV_AUTOMATION_TESTS
+    if (FParse::Param(FCommandLine::Get(), TEXT("MonitorSmoke")) &&
+        !FParse::Param(FCommandLine::Get(), TEXT("LabLearner")) &&
+        !FParse::Param(FCommandLine::Get(), TEXT("LabInstructor"))) { MonitorSmoke(); }
     if (FParse::Param(FCommandLine::Get(), TEXT("LabSmoke")))
     {
         static int32 Frame = 0;
@@ -196,14 +204,28 @@ void APhysiologyLabGameMode::StepTime(double Seconds)
 {
     if (!CanTreat()) { return; }
     Run(false);
-    for (double Remaining = Seconds; Remaining > 0.0; Remaining -= 3600.0)
+    AdvancePair(Seconds);
+    for (int32 I=0; I<2; ++I) { Monitor.Mark(I, TEXT("Time jump")); }
+    RefreshPatients();
+}
+
+void APhysiologyLabGameMode::SampleMonitor(int32 Index, bool bForce, bool bCheck, bool bGap)
+{
+    const auto* Body = Subjects[Index].Body;
+    Monitor.Capture(Index, Body->GetBodyState(), Body->GetVitals(), bForce, bCheck, bGap);
+}
+
+void APhysiologyLabGameMode::AdvancePair(double Seconds)
+{
+    // Match the existing five-second integration steps on whole-minute jumps.
+    for (double Remaining = Seconds; Remaining > 0.0; Remaining -= 5.0)
     {
-        for (FSubject& Subject : Subjects)
+        for (int32 I=0; I<2; ++I)
         {
-            Subject.Body->AdvanceSimulation(FMath::Min(Remaining, 3600.0));
+            Subjects[I].Body->AdvanceSimulation(FMath::Min(Remaining, 5.0));
+            SampleMonitor(I, false);
         }
     }
-    RefreshPatients();
 }
 
 void APhysiologyLabGameMode::RefreshPatients()
@@ -244,6 +266,11 @@ void APhysiologyLabGameMode::UpdateGlows()
     for (int32 Index = 0; Index < 2; ++Index)
     {
         auto& Subject = Subjects[Index];
+        if (Monitor.Restricted())
+        {
+            for (auto& H : Subject.Highlights) { H.Glow->SetVisibility(false); H.Skin->SetVisibility(false); }
+            continue;
+        }
         if (!Subject.bContact) { continue; }
         const auto State = Subject.Body->GetBodyState();
         for (int32 Site = 0; Site < State.Injuries.Num() && Scenario.Injuries.IsValidIndex(Site); ++Site)
@@ -295,6 +322,9 @@ void APhysiologyLabGameMode::Contact(FSubject& Subject, FName Bone, double Speed
     Subject.HitBone = Bone;
     Subject.ContactSpeed = Speed;
     StartLabCase(*Subject.Body, Scenario);
+    const int32 Patient = &Subject == &Subjects[0] ? 0 : 1;
+    SampleMonitor(Patient, true, false, CaseIndex == 1);
+    Monitor.Mark(Patient, CaseIndex == 1 ? TEXT("Exposure") : TEXT("Incident"));
     UE_LOG(LogTemp, Display, TEXT("Incident %d | %s | contact %.3f s | %s | %.2f m/s | %d findings"),
         CaseIndex, *Subject.Actor->GetName(), SceneSeconds, *Bone.ToString(), Speed, Scenario.Injuries.Num());
 }

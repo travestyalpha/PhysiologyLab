@@ -3,6 +3,7 @@
 #include "GameFramework/GameModeBase.h"
 #include "GameFramework/PlayerController.h"
 #include "PhysiologyLabCases.h"
+#include "LabMonitor.h"
 #include "PhysiologyLabGameMode.generated.h"
 
 class ACameraActor;
@@ -41,6 +42,9 @@ public:
 
 private:
     friend class SLabView;
+    friend class SLabMonitorPanel;
+    friend class SMonitorTrace;
+    TSharedPtr<class SLabMonitorPanel> MonitorWidget;
     struct FHighlight
     {
         UPointLightComponent* Glow;
@@ -81,6 +85,16 @@ private:
     UPROPERTY() TObjectPtr<AActor> Ground;
     TSharedPtr<SWidget> Overlay;
     TSharedPtr<SScrollBox> Readout;
+    LabMonitor::FMonitor Monitor;
+    bool bShowMonitor = true;
+    bool bShowRecords = true;
+    static constexpr double MonitorWidth = 460;
+    static constexpr double RecordWidth = 352;
+    void SampleMonitor(int32 Index, bool bForce = true, bool bCheck = false, bool bGap = false);
+    void AdvancePair(double Seconds);
+    TSharedRef<SWidget> BuildMonitor();
+    void ResetMonitor();
+    void MonitorSmoke();
     int32 CaseIndex = 0;
     int32 Selected = 1;
     bool bWide = false;
@@ -101,7 +115,7 @@ private:
     double Zoom = 1.0;
     FVector Pan = FVector::ZeroVector;
     FVector2D ViewSize = FVector2D(1200, 750);
-    double PanelWidth = 352.0;
+    double PanelWidth = MonitorWidth + RecordWidth;
     FVector Focus;
     FLabSettings Settings;
     FLabCase Scenario = {};

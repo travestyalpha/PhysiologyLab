@@ -72,10 +72,13 @@ void APhysiologyLabGameMode::Dispatch(ELabCareStage Stage)
     Mesh->SetVisibility(true);
     SetClip(*Mesh, Jog);
     Responder->SetActorHiddenInGame(false);
+    SampleMonitor(1);
+    Monitor.Mark(1, TEXT("Dispatch"));
     if (ResponseDelay > 0.0)
     {
         // Both matched patients experience the same time before the team arrives.
-        for (FSubject& Subject : Subjects) { Subject.Body->AdvanceSimulation(ResponseDelay); }
+        AdvancePair(ResponseDelay);
+        Monitor.Mark(1, TEXT("Arrival"));
     }
     AnimateMedic(0.0);
     Run(true);
@@ -149,6 +152,8 @@ void APhysiologyLabGameMode::FinishCare()
         return;
     }
     const int32 Changes = ApplyLabCare(Patient, CareStage);
+    SampleMonitor(1);
+    Monitor.Mark(1, TEXT("Care"));
     const auto After = Patient.GetBodyState();
     if (Changes == 0)
     {

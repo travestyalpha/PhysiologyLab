@@ -87,6 +87,7 @@ public:
     {
         if (!Lab.IsValid()) { return; }
         const FVector2D Size = Geometry.GetLocalSize();
+        Lab->PanelWidth = (Lab->bShowMonitor ? Lab->MonitorWidth : 0.0) + (Lab->bShowRecords ? Lab->RecordWidth : 0.0);
         Lab->ViewSize = FVector2D(Size.X + Lab->PanelWidth, Size.Y);
         if (!Lab->bRunning) { Lab->AimCamera(true); }
     }
@@ -129,7 +130,7 @@ public:
     virtual int32 OnPaint(const FPaintArgs&, const FGeometry& Geometry, const FSlateRect&,
         FSlateWindowElementList& Elements, int32 Layer, const FWidgetStyle&, bool) const override
     {
-        if (!Lab.IsValid()) { return Layer; }
+        if (!Lab.IsValid() || Lab->Monitor.Restricted()) { return Layer; }
         auto* PC = Lab->GetWorld()->GetFirstPlayerController();
         if (!PC) { return Layer; }
         int32 W = 0, H = 0;
@@ -354,6 +355,16 @@ TSharedRef<SWidget> APhysiologyLabGameMode::BuildOverlay()
             [
                 SNew(SBox).WidthOverride(200)[Copy(Live([this] { return FString::Printf(TEXT("%s   %.1f s"), *Phase(), SceneSeconds); }), 11, Paper, true)]
             ]
+            + SWrapBox::Slot().Padding(0, 0, 5, 4)
+            [
+                Action(Live([this]{ return FString(bShowMonitor ? TEXT("Hide monitor") : TEXT("Monitor")); }),
+                    [this]{ bShowMonitor = !bShowMonitor; })
+            ]
+            + SWrapBox::Slot().Padding(0, 0, 5, 4)
+            [
+                Action(Live([this]{ return FString(bShowRecords ? TEXT("Hide records") : TEXT("Records + care")); }),
+                    [this]{ bShowRecords = !bShowRecords; })
+            ]
         ]
         + SVerticalBox::Slot().AutoHeight()
         [
@@ -432,13 +443,17 @@ TSharedRef<SWidget> APhysiologyLabGameMode::BuildOverlay()
             SNew(SWrapBox).UseAllottedSize(true)
             + SWrapBox::Slot().Padding(0, 0, 5, 2)[Action(Static(TEXT("Manny")), [this]{ Select(0); })]
             + SWrapBox::Slot().Padding(0, 0, 5, 2)[Action(Static(TEXT("Quinn")), [this]{ Select(1); })]
-            + SWrapBox::Slot().Padding(0, 0, 5, 2)[Action(Live([this]{ return FString(bShowStats ? TEXT("Findings") : TEXT("All stats")); }),
-                [this]{ bShowStats = !bShowStats; Readout->ScrollToStart(); })]
+            + SWrapBox::Slot().Padding(0, 0, 5, 2)[SNew(SBox)
+                .Visibility_Lambda([this]{ return Monitor.Restricted() ? EVisibility::Collapsed : EVisibility::Visible; })
+                [Action(Live([this]{ return FString(bShowStats ? TEXT("Findings") : TEXT("All stats")); }),
+                [this]{ bShowStats = !bShowStats; Readout->ScrollToStart(); })]]
         ]
-        + SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 10)[Copy(Live([this]{ return Summary(); }), 11, Mint)]
+        + SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 10)[Copy(Live([this]{ return Monitor.Restricted() ?
+            FString(TEXT("Observation mode   /   Use the monitor to assess the patient.")) : Summary(); }), 11, Mint)]
         + SVerticalBox::Slot().FillHeight(1)
         [
             SAssignNew(Readout, SScrollBox)
+            .Visibility_Lambda([this]{ return Monitor.Restricted() ? EVisibility::Hidden : EVisibility::Visible; })
             + SScrollBox::Slot().Padding(0, 0, 8, 10)
             [
                 Copy(Live([this] { return bShowStats ? PatientText[Selected] : Findings(); }), 10, Paper, true)
@@ -466,7 +481,7 @@ TSharedRef<SWidget> APhysiologyLabGameMode::BuildOverlay()
         ]
         + SVerticalBox::Slot().AutoHeight().Padding(0, 8, 0, 5)
         [
-            Copy(Live([this]{ return CareFeedback; }), 10, Mint, true)
+            Copy(Live([this]{ return Monitor.Restricted() ? FString() : CareFeedback; }), 10, Mint, true)
         ]
         + SVerticalBox::Slot().AutoHeight()
         [
@@ -494,6 +509,12 @@ TSharedRef<SWidget> APhysiologyLabGameMode::BuildOverlay()
         ]
         + SHorizontalBox::Slot().AutoWidth()
         [
-            SNew(SBox).WidthOverride(PanelWidth)[Panel(Report, FMargin(15, 14))]
+            SNew(SBox).WidthOverride(MonitorWidth)
+            .Visibility_Lambda([this]{ return bShowMonitor ? EVisibility::Visible : EVisibility::Collapsed; })[BuildMonitor()]
+        ]
+        + SHorizontalBox::Slot().AutoWidth()
+        [
+            SNew(SBox).WidthOverride(RecordWidth)
+            .Visibility_Lambda([this]{ return bShowRecords ? EVisibility::Visible : EVisibility::Collapsed; })[Panel(Report, FMargin(15, 14))]
         ];
 }
