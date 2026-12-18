@@ -1,0 +1,9 @@
+{
+  "FileVersion": 3,
+  "EngineAssociation": "5.8",
+  "Modules": [ { "Name": "DistrictDemo", "Type": "Runtime", "LoadingPhase": "Default" } ],
+  "Plugins": [
+    { "Name": "HumanPhysiology", "Enabled": true },
+    { "Name": "HumanMonitor", "Enabled": true }
+  ]
+}

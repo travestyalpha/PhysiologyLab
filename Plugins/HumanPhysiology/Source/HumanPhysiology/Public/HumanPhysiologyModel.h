@@ -4,6 +4,9 @@
 #include "HumanPhysiologyModel.generated.h"
 
 UENUM(BlueprintType)
+enum class EHumanDetail : uint8 { Simple, Standard, Detailed };
+
+UENUM(BlueprintType)
 enum class EHumanRegion : uint8
 {
     Head, Chest, Abdomen, LeftArm, RightArm, LeftLeg, RightLeg, LeftFoot, RightFoot
@@ -40,10 +43,10 @@ struct HUMANPHYSIOLOGY_API FHumanProfile
 {
     GENERATED_BODY()
 
-    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Physiology", meta=(ClampMin="30", ClampMax="250"))
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, SaveGame, Category="Physiology", meta=(ClampMin="30", ClampMax="250"))
     double MassKg = 70.0;
 
-    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Physiology", meta=(ClampMin="45", ClampMax="100"))
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, SaveGame, Category="Physiology", meta=(ClampMin="45", ClampMax="100"))
     double BloodMlPerKg = 70.0;
 };
 
@@ -85,6 +88,7 @@ struct HUMANPHYSIOLOGY_API FHumanBodyState
 {
     GENERATED_BODY()
 
+    UPROPERTY(BlueprintReadOnly, SaveGame, Category="Physiology") EHumanDetail Detail = EHumanDetail::Detailed;
     UPROPERTY(BlueprintReadOnly, SaveGame, Category="Physiology") double NormalBloodLitres = 4.9;
     UPROPERTY(BlueprintReadOnly, SaveGame, Category="Physiology") double BloodLitres = 4.9;
     UPROPERTY(BlueprintReadOnly, SaveGame, Category="Physiology") double RedCellFraction = 1.0;

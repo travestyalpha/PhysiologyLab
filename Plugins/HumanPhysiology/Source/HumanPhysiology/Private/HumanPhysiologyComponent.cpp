@@ -10,6 +10,7 @@ UHumanPhysiologyComponent::UHumanPhysiologyComponent()
 void UHumanPhysiologyComponent::BeginPlay()
 {
     Super::BeginPlay();
+    if (bRestoredBeforePlay) { return; }
     ResetBody();
     if (bStartWithTestIncident)
     {
@@ -30,7 +31,10 @@ void UHumanPhysiologyComponent::TickComponent(float DeltaTime, ELevelTick TickTy
         const FHumanVitals Vitals = GetVitals();
         const FString Name = GetNameSafe(GetOwner());
         const FString Awareness = UEnum::GetValueAsString(Vitals.Consciousness);
-        const FString Message = FString::Printf(
+        const FString Message = Body.Detail==EHumanDetail::Simple ?
+            FString::Printf(TEXT("%s | %s | Simple | Pain %.0f%% | Walk %.0f%% | Work %.0f%%"),
+                *Name,*Awareness,Vitals.Pain*100.,Vitals.WalkingCapacity*100.,Vitals.WorkCapacity*100.) :
+            FString::Printf(
             TEXT("%s | %s | %d/%d mmHg | %d bpm | %d breaths/min | %.2f L | Pain %.0f%% | Walk %.0f%%"),
             *Name, *Awareness, Vitals.SystolicMmHg, Vitals.DiastolicMmHg,
             Vitals.PulseBpm, Vitals.BreathsPerMinute, Body.BloodLitres, Vitals.Pain * 100.0,
@@ -42,8 +46,15 @@ void UHumanPhysiologyComponent::TickComponent(float DeltaTime, ELevelTick TickTy
 void UHumanPhysiologyComponent::ResetBody()
 {
     const EHumanConsciousness Previous = GetVitals().Consciousness;
+    if (bPublishing) { return; }
+    Profile.MassKg = FMath::IsFinite(Profile.MassKg) ? FMath::Clamp(Profile.MassKg,30.,250.) : 70.;
+    Profile.BloodMlPerKg = FMath::IsFinite(Profile.BloodMlPerKg) ? FMath::Clamp(Profile.BloodMlPerKg,45.,100.) : 70.;
     Body = HumanPhysiology::CreateBody(Profile);
+    Body.Detail = StartingDetail<=EHumanDetail::Detailed ? StartingDetail : EHumanDetail::Detailed;
+    bRestoredBeforePlay=false;
+    LastSequence=0;
     Timeline.Reset();
+    Publish(TEXT("Reset"));
     NotifyConsciousnessChange(Previous);
 }
 
@@ -56,6 +67,7 @@ int32 UHumanPhysiologyComponent::ApplyInjury(EHumanRegion Region, EHumanInjury I
     double Severity, double BleedingLitresPerHour)
 {
     const EHumanConsciousness Previous = GetVitals().Consciousness;
+    if (bPublishing) {return 0;}
     const int32 Id = HumanPhysiology::Injure(Body, Region, Injury, Severity, BleedingLitresPerHour);
     if (Id > 0)
     {
@@ -68,7 +80,7 @@ int32 UHumanPhysiologyComponent::ApplyInjury(EHumanRegion Region, EHumanInjury I
 bool UHumanPhysiologyComponent::ApplyInitialLoss(int32 InjuryId, double Litres)
 {
     const auto Previous=GetVitals().Consciousness;
-    if (!HumanPhysiology::InitialLoss(Body,InjuryId,Litres)) { return false; }
+    if (bPublishing || !HumanPhysiology::InitialLoss(Body,InjuryId,Litres)) { return false; }
     Record(TEXT("InitialLoss"),InjuryId);
     if (Body.bDead) { Record(Body.CauseOfDeath); }
     NotifyConsciousnessChange(Previous);
@@ -78,7 +90,7 @@ bool UHumanPhysiologyComponent::ApplyInitialLoss(int32 InjuryId, double Litres)
 bool UHumanPhysiologyComponent::ApplyTreatment(int32 InjuryId, EHumanCare Care)
 {
     const EHumanConsciousness Previous = GetVitals().Consciousness;
-    if (!HumanPhysiology::Treat(Body, InjuryId, Care))
+    if (bPublishing || !HumanPhysiology::Treat(Body, InjuryId, Care))
     {
         return false;
     }
@@ -91,7 +103,7 @@ bool UHumanPhysiologyComponent::SetWoundContext(int32 InjuryId, double Contamina
 {
     FHumanInjuryRecord* Injury = Body.Injuries.FindByPredicate(
         [InjuryId](const FHumanInjuryRecord& Item) { return Item.Id == InjuryId; });
-    if (Body.bDead || !Injury || !FMath::IsFinite(Contamination) || Injury->HealingFraction >= 1.0)
+    if (bPublishing || Body.Detail==EHumanDetail::Simple || (Body.Detail==EHumanDetail::Standard && Contamination!=0.) || Body.bDead || !Injury || !FMath::IsFinite(Contamination) || Injury->HealingFraction >= 1.0)
     {
         return false;
     }
@@ -109,7 +121,7 @@ bool UHumanPhysiologyComponent::SetWoundContext(int32 InjuryId, double Contamina
 
 bool UHumanPhysiologyComponent::SetColdExposure(double CoolingCPerHour)
 {
-    if (Body.bDead || !FMath::IsFinite(CoolingCPerHour) || CoolingCPerHour <= 0.0)
+    if (bPublishing || Body.Detail==EHumanDetail::Simple || Body.bDead || !FMath::IsFinite(CoolingCPerHour) || CoolingCPerHour <= 0.0)
     {
         return false;
     }
@@ -121,7 +133,7 @@ bool UHumanPhysiologyComponent::SetColdExposure(double CoolingCPerHour)
 
 bool UHumanPhysiologyComponent::StartRewarming()
 {
-    if (Body.bDead || Body.bRewarming
+    if (bPublishing || Body.Detail==EHumanDetail::Simple || Body.bDead || Body.bRewarming
         || (Body.ColdExposureCPerHour <= 0.0 && Body.CoreTemperatureC >= 37.0))
     {
         return false;
@@ -135,7 +147,7 @@ bool UHumanPhysiologyComponent::StartRewarming()
 bool UHumanPhysiologyComponent::ApplyBloodReplacement(double Litres)
 {
     const EHumanConsciousness Previous = GetVitals().Consciousness;
-    if (!HumanPhysiology::ReplaceBlood(Body, Litres))
+    if (bPublishing || !HumanPhysiology::ReplaceBlood(Body, Litres))
     {
         return false;
     }
@@ -147,7 +159,7 @@ bool UHumanPhysiologyComponent::ApplyBloodReplacement(double Litres)
 TArray<int32> UHumanPhysiologyComponent::ApplyTestIncident(EHumanIncident Incident)
 {
     TArray<int32> Injuries;
-    if (Body.bDead)
+    if (bPublishing || Body.bDead)
     {
         return Injuries;
     }
@@ -185,12 +197,18 @@ TArray<int32> UHumanPhysiologyComponent::ApplyTestIncident(EHumanIncident Incide
 
 void UHumanPhysiologyComponent::AdvanceSimulation(double SimulatedSeconds)
 {
-    if (!FMath::IsFinite(SimulatedSeconds) || SimulatedSeconds <= 0.0 || Body.bDead)
+    if (bPublishing || !FMath::IsFinite(SimulatedSeconds) || SimulatedSeconds <= 0.0 || SimulatedSeconds>86400.0 || Body.bDead)
     {
         return;
     }
     const EHumanConsciousness Previous = GetVitals().Consciousness;
-    HumanPhysiology::Advance(Body, SimulatedSeconds);
+    while (SimulatedSeconds>0 && !Body.bDead)
+    {
+        const double Part=FMath::Min(3600.,SimulatedSeconds);
+        HumanPhysiology::Advance(Body, Part);
+        SimulatedSeconds-=Part;
+    }
+    Publish(TEXT("Advanced"));
     if (Body.bDead)
     {
         Record(Body.CauseOfDeath);
@@ -204,6 +222,7 @@ void UHumanPhysiologyComponent::Record(FName Event, int32 InjuryId)
     Entry.SimulatedSeconds = Body.SimulatedSeconds;
     Entry.Event = Event;
     Entry.InjuryId = InjuryId;
+    Publish(Event,InjuryId);
 }
 
 void UHumanPhysiologyComponent::NotifyConsciousnessChange(EHumanConsciousness Previous)
@@ -211,6 +230,7 @@ void UHumanPhysiologyComponent::NotifyConsciousnessChange(EHumanConsciousness Pr
     const EHumanConsciousness Current = GetVitals().Consciousness;
     if (Current != Previous)
     {
+        TGuardValue<bool> Lock(bPublishing,true);
         OnConsciousnessChanged.Broadcast(Current);
     }
 }

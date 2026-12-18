@@ -231,7 +231,7 @@ namespace LabTrial
         W->WriteValue(TEXT("environment"),Environment);
         W->WriteValue(TEXT("engine"),FEngineVersion::Current().ToString());
         W->WriteValue(TEXT("build"),TEXT("PhysiologyLab M3 / 3.0"));
-        W->WriteValue(TEXT("model"),TEXT("HumanPhysiology 0.2.0"));
+        W->WriteValue(TEXT("model"),TEXT("HumanPhysiology 0.3.0"));
         W->WriteValue(TEXT("review"),TEXT("Unreviewed simulation. No clinical or assessment validation."));
         W->WriteValue(TEXT("guideline"),TEXT("No protocol implemented. Jurisdiction and guideline version unassigned."));
         W->WriteValue(TEXT("limits"),TEXT("Authored cases and illustrative equipment. Contact and response estimates are provisional. Missing intervals stay unmeasured."));

@@ -51,10 +51,10 @@ try {
     }
     if ($Test) {
         $log = Join-Path $logs 'LabTests.log'
-        & $editor $project @flags '-ExecCmds=Automation RunTests HumanPhysiology.Incidents+PhysiologyLab.Comparison+PhysiologyLab.Monitor+PhysiologyLab.Trial+PhysiologyLab.Physics' '-TestExit=Automation Test Queue Empty' "-AbsLog=$log"
+        & $editor $project @flags '-ExecCmds=Automation RunTests HumanPhysiology.Incidents+HumanPhysiology.Portable+PhysiologyLab.Comparison+PhysiologyLab.Monitor+PhysiologyLab.Trial+PhysiologyLab.Physics' '-TestExit=Automation Test Queue Empty' "-AbsLog=$log"
         if ($LASTEXITCODE -ne 0) { throw "Unreal test runner failed. See $log" }
         $results = Select-String -LiteralPath $log -SimpleMatch 'Test Completed. Result='
-        if (@($results).Count -lt 23 -or @($results | Where-Object { $_.Line -match 'PhysiologyLab\.Physics\.' }).Count -lt 6 -or @($results | Where-Object { $_.Line -match 'PhysiologyLab\.Monitor\.' }).Count -lt 5 -or @($results | Where-Object { $_.Line -match 'PhysiologyLab\.Trial\.' }).Count -lt 5 -or ($results | Where-Object { $_.Line -notmatch 'Result=\{Success\}' }) -or !(Select-String -LiteralPath $log -SimpleMatch 'Automation Test Queue Empty')) {
+        if (@($results).Count -lt 29 -or @($results | Where-Object { $_.Line -match 'HumanPhysiology\.Portable\.' }).Count -lt 6 -or @($results | Where-Object { $_.Line -match 'PhysiologyLab\.Physics\.' }).Count -lt 6 -or @($results | Where-Object { $_.Line -match 'PhysiologyLab\.Monitor\.' }).Count -lt 5 -or @($results | Where-Object { $_.Line -match 'PhysiologyLab\.Trial\.' }).Count -lt 5 -or ($results | Where-Object { $_.Line -notmatch 'Result=\{Success\}' }) -or !(Select-String -LiteralPath $log -SimpleMatch 'Automation Test Queue Empty')) {
             throw "Incomplete or failed test suite. See $log"
         }
         Write-Host "$(@($results).Count) automation tests passed."

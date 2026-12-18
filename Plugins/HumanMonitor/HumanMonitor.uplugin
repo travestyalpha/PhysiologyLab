@@ -1,0 +1,13 @@
+{
+  "FileVersion": 3,
+  "Version": 1,
+  "VersionName": "0.3.0",
+  "FriendlyName": "Human Monitor",
+  "Description": "Optional read-only Canvas trends for Human Physiology.",
+  "Category": "Gameplay",
+  "IsBetaVersion": true,
+  "EnabledByDefault": false,
+  "CanContainContent": false,
+  "Plugins": [ { "Name": "HumanPhysiology", "Enabled": true } ],
+  "Modules": [ { "Name": "HumanMonitor", "Type": "Runtime", "LoadingPhase": "Default" } ]
+}

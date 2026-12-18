@@ -1,7 +1,7 @@
 #pragma once
 
 #include "Components/ActorComponent.h"
-#include "HumanPhysiologyModel.h"
+#include "HumanPhysiologyHost.h"
 #include "HumanPhysiologyComponent.generated.h"
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FHumanConsciousnessChanged, EHumanConsciousness, NewState);
@@ -13,6 +13,41 @@ class HUMANPHYSIOLOGY_API UHumanPhysiologyComponent : public UActorComponent
 
 public:
     UHumanPhysiologyComponent();
+
+    // Applies on reset. A restored patient's own detail always wins.
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Physiology")
+    EHumanDetail StartingDetail = EHumanDetail::Detailed;
+
+    UPROPERTY(BlueprintAssignable, Category="Physiology")
+    FHumanChanged OnPhysiologyChanged;
+    FHumanChangedNative ChangedNative;
+
+    UFUNCTION(BlueprintCallable, Category="Physiology|Game")
+    EHumanResult SubmitGameInput(const FHumanGameInput& Input, int32& InjuryId);
+
+    UFUNCTION(BlueprintPure, Category="Physiology|Game")
+    FHumanEffects GetEffects() const;
+
+    UFUNCTION(BlueprintPure, Category="Physiology|Game")
+    int64 GetLastSequence() const { return LastSequence; }
+
+    UFUNCTION(BlueprintPure, Category="Physiology|Observer")
+    double GetPatientTime() const {return Body.SimulatedSeconds;}
+
+    UFUNCTION(BlueprintPure, Category="Physiology|Observer")
+    double GetBloodLitres() const {return Body.BloodLitres;}
+
+    UFUNCTION(BlueprintPure, Category="Physiology|Save")
+    FHumanSnapshot CaptureSnapshot() const;
+
+    UFUNCTION(BlueprintCallable, Category="Physiology|Save")
+    bool RestoreSnapshot(const FHumanSnapshot& Snapshot);
+
+    UFUNCTION(BlueprintCallable, Category="Physiology|Clock")
+    bool ConfigureClock(bool bAutomatic, double Rate);
+
+    // Logical resident state, excluding allocator slack and actor/engine overhead.
+    int64 GetPatientBytes() const;
 
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Physiology") FHumanProfile Profile;
 
@@ -87,6 +122,10 @@ private:
     UPROPERTY(SaveGame) FHumanBodyState Body;
     UPROPERTY(SaveGame) TArray<FHumanClinicalEvent> Timeline;
 
+    UPROPERTY(SaveGame) int64 LastSequence = 0;
+    bool bPublishing = false;
+    bool bRestoredBeforePlay = false;
+    void Publish(FName Event, int32 InjuryId = 0);
     void Record(FName Event, int32 InjuryId = 0);
     void NotifyConsciousnessChange(EHumanConsciousness Previous);
 };

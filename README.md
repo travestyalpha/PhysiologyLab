@@ -1,5 +1,7 @@
 # PhysiologyLab
 
+**M4 · [Portable plugin beta](M4.md)** · Add HumanPhysiology 0.3.0 to a compatible Unreal project. [DistrictDemo](Examples/DistrictDemo) compares three levels, armour, healing and save/load in a standalone Windows example. [HumanMonitor](Plugins/HumanMonitor) is optional.
+
 **M3 · [Measured falls and blood loss](M3.md)** · Compare the same mannequin on two surfaces, inspect a recorded impact and follow loss through care. Use **Run Fall Benchmark.cmd** after setup for 12 paired experiments.
 
 **M2 trial reports** · [Try a timed trial and compare response delays](Trials.md). Review recorded observations, replay a saved trend and open the printable local report from **Saved trials**.
@@ -43,6 +45,6 @@ Copy `Plugins/HumanPhysiology` from a source checkout into the Plugins directory
 
 ## Checks and contributions
 
-The suite includes [three component tests](Plugins/HumanPhysiology/Source/HumanPhysiology/Private/Tests/HumanPhysiologyTests.cpp), [four comparison tests](Source/PhysiologyLab/PhysiologyLabTests.cpp), [five monitor tests](Source/PhysiologyLab/LabMonitorTests.cpp), [five trial tests](Source/PhysiologyLab/LabTrialTests.cpp) and [six physics and loss tests](Source/PhysiologyLab/LabFallTests.cpp). Setup runs all five groups (23 checks). They check software behaviour. Independent real-world comparisons remain future work.
+The suite includes [three component tests](Plugins/HumanPhysiology/Source/HumanPhysiology/Private/Tests/HumanPhysiologyTests.cpp), [four comparison tests](Source/PhysiologyLab/PhysiologyLabTests.cpp), [five monitor tests](Source/PhysiologyLab/LabMonitorTests.cpp), [five trial tests](Source/PhysiologyLab/LabTrialTests.cpp) and [six physics and loss tests](Source/PhysiologyLab/LabFallTests.cpp). [Six portability tests](Plugins/HumanPhysiology/Source/HumanPhysiology/Private/Tests/HumanHostTests.cpp) bring setup to six groups (29 checks). They check software behaviour. Independent real-world comparisons remain future work.
 
 Keep generated and vendor files out of commits. Setup creates a local, ignored `Config/DefaultEngine.ini` because Unreal can add device credentials at startup. Edit the [clean map template](Setup/DefaultEngine.ini.example) for shared defaults. Existing local settings are preserved on reruns. Include the incident, settings, build version and reproducible steps with a bug report. Use synthetic cases only.

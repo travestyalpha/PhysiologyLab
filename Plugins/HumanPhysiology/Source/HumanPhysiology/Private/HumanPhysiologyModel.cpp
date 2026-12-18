@@ -76,7 +76,7 @@ FHumanBodyState HumanPhysiology::CreateBody(const FHumanProfile& Profile)
 int32 HumanPhysiology::Injure(FHumanBodyState& Body, EHumanRegion Region, EHumanInjury Kind,
     double Severity, double BleedingOverride)
 {
-    if (Body.bDead || !FMath::IsFinite(Severity) || Severity <= 0.0 || !FMath::IsFinite(BleedingOverride))
+    if (Region>EHumanRegion::RightFoot || Kind>EHumanInjury::PenetratingWound || Body.bDead || !FMath::IsFinite(Severity) || Severity <= 0.0 || !FMath::IsFinite(BleedingOverride))
     {
         return 0;
     }
@@ -90,6 +90,7 @@ int32 HumanPhysiology::Injure(FHumanBodyState& Body, EHumanRegion Region, EHuman
     const bool bSevereCut = Kind == EHumanInjury::Laceration && Injury.Severity > 0.85;
     Injury.BleedingLitresPerHour = BleedingOverride >= 0.0 ? FMath::Min(BleedingOverride, 20.0)
         : bSevereCut ? 4.0 : Parameters(Kind).Bleed * FMath::Pow(Injury.Severity, 1.5);
+    if (Body.Detail==EHumanDetail::Simple) { Injury.BleedingLitresPerHour=0.; }
     return Injury.Id;
 }
 
@@ -100,7 +101,7 @@ namespace
         Injury.BloodLostLitres+=Litres;
         if (Injury.bExternalLoss) { Body.ExternalLossLitres+=Litres; }
         else { Body.InternalLossLitres+=Litres; }
-        if (Injury.Kind==EHumanInjury::InternalBleeding && Injury.Region==EHumanRegion::Chest)
+        if (Body.Detail==EHumanDetail::Detailed && Injury.Kind==EHumanInjury::InternalBleeding && Injury.Region==EHumanRegion::Chest)
         {
             Injury.PleuralBloodLitres+=Litres;
         }
@@ -117,7 +118,7 @@ namespace
 
 bool HumanPhysiology::InitialLoss(FHumanBodyState& Body, int32 InjuryId, double Litres)
 {
-    if (Body.bDead || !FMath::IsFinite(Litres) || Litres<=0) { return false; }
+    if (Body.Detail==EHumanDetail::Simple || Body.bDead || !FMath::IsFinite(Litres) || Litres<=0) { return false; }
     for (auto& Injury : Body.Injuries)
     {
         if (Injury.Id!=InjuryId) { continue; }
@@ -146,6 +147,10 @@ bool HumanPhysiology::Treat(FHumanBodyState& Body, int32 InjuryId, EHumanCare Ca
     {
         return false;
     }
+    if (Body.Detail!=EHumanDetail::Detailed && (Care==EHumanCare::TreatInfection ||
+        Care==EHumanCare::WoundCare || Care==EHumanCare::ChestDrainage)) { return false; }
+    if (Body.Detail==EHumanDetail::Simple && Care!=EHumanCare::Splint &&
+        Care!=EHumanCare::FractureStabilization && Care!=EHumanCare::CoolBurn) { return false; }
     const bool bSurfaceWound = IsSurfaceWound(Injury->Kind);
     switch (Care)
     {
@@ -256,7 +261,7 @@ bool HumanPhysiology::Treat(FHumanBodyState& Body, int32 InjuryId, EHumanCare Ca
 
 bool HumanPhysiology::ReplaceBlood(FHumanBodyState& Body, double Litres)
 {
-    if (Body.bDead || !FMath::IsFinite(Litres) || Litres <= 0.0)
+    if (Body.Detail==EHumanDetail::Simple || Body.bDead || !FMath::IsFinite(Litres) || Litres <= 0.0)
     {
         return false;
     }
@@ -280,6 +285,28 @@ FHumanVitals HumanPhysiology::EstimateVitals(const FHumanBodyState& Body, double
         Vitals.PulseBpm = Vitals.BreathsPerMinute = Vitals.SystolicMmHg = Vitals.DiastolicMmHg = 0;
         Vitals.Perfusion = Vitals.WalkingCapacity = Vitals.WorkCapacity = 0.0;
         Vitals.VentilationReserve = Vitals.OxygenDeliveryIndex = 0.0;
+        return Vitals;
+    }
+
+    if (Body.Detail==EHumanDetail::Simple)
+    {
+        // Only functional effects are exposed. Instrument fields have no reading in this mode.
+        Vitals.PulseBpm=Vitals.BreathsPerMinute=Vitals.SystolicMmHg=Vitals.DiastolicMmHg=0;
+        Vitals.Perfusion=Vitals.VentilationReserve=Vitals.OxygenDeliveryIndex=0.;
+        for (const auto& I : Body.Injuries)
+        {
+            const double Load=I.Severity*(1.-I.HealingFraction);
+            const bool Break=I.Kind==EHumanInjury::Fracture;
+            const double PainScale=I.bStabilized?.82:Break&&!I.bSplinted?1.4:I.bCooled?.65:1.;
+            Vitals.Pain=Unit(Vitals.Pain+Load*Parameters(I.Kind).Pain*PainScale);
+            const double Penalty=Load*(Break?(I.bSplinted?.7:1.):.5);
+            if (I.Region>=EHumanRegion::LeftLeg) { Vitals.WalkingCapacity*=1.-Penalty; }
+            if (I.Region==EHumanRegion::LeftArm || I.Region==EHumanRegion::RightArm) { Vitals.WorkCapacity*=1.-Penalty; }
+            if (I.Region==EHumanRegion::Head && Load>=.9) { Vitals.Consciousness=EHumanConsciousness::Unresponsive; }
+        }
+        const double Drive=Vitals.Consciousness==EHumanConsciousness::Unresponsive?0.:1.-.5*Vitals.Pain;
+        Vitals.WalkingCapacity*=Drive;
+        Vitals.WorkCapacity*=Drive;
         return Vitals;
     }
 
@@ -365,7 +392,16 @@ void HumanPhysiology::Advance(FHumanBodyState& Body, double Seconds)
     }
 
     const double Duration = FMath::Min(Seconds, SecondsPerHour);
-    const int32 Steps = FMath::CeilToInt(Duration / 5.0);
+    if (Body.Detail==EHumanDetail::Simple)
+    {
+        for (auto& I : Body.Injuries)
+        {
+            I.HealingFraction=Unit(I.HealingFraction + Duration / (SecondsPerDay*Parameters(I.Kind).DaysToHeal));
+        }
+        Body.SimulatedSeconds+=Duration;
+        return;
+    }
+    const int32 Steps = FMath::CeilToInt(Duration / (Body.Detail==EHumanDetail::Standard ? 30.0 : 5.0));
     const double Dt = Duration / Steps;
     const double DtHours = Dt / SecondsPerHour;
     for (int32 Step = 0; Step < Steps; ++Step)
@@ -382,7 +418,7 @@ void HumanPhysiology::Advance(FHumanBodyState& Body, double Seconds)
         double LostLitres = 0.0;
         for (FHumanInjuryRecord& Injury : Body.Injuries)
         {
-            if (Injury.Contamination > 0.0 || Injury.InfectionBurden > 0.0)
+            if (Body.Detail==EHumanDetail::Detailed && (Injury.Contamination > 0.0 || Injury.InfectionBurden > 0.0))
             {
                 // Deterministic scenario proxy. Local wound burden is not a diagnosis or sepsis model.
                 if (Injury.bInfectionTreated || Injury.HealingFraction >= 1.0)

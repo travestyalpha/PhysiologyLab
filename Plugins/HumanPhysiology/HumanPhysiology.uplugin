@@ -1,7 +1,8 @@
 {
   "FileVersion": 3,
-  "Version": 2,
-  "VersionName": "0.2.0",
+  "Version": 3,
+  "VersionName": "0.3.0",
+  "IsBetaVersion": true,
   "FriendlyName": "Human Physiology",
   "Description": "Injury, circulation and recovery simulation for human or humanoid Actors.",
   "Category": "Gameplay",
