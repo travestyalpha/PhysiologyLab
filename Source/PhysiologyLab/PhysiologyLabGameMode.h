@@ -1,0 +1,148 @@
+#pragma once
+
+#include "GameFramework/GameModeBase.h"
+#include "GameFramework/PlayerController.h"
+#include "PhysiologyLabCases.h"
+#include "PhysiologyLabGameMode.generated.h"
+
+class ACameraActor;
+class ASkeletalMeshActor;
+class SWidget;
+class UHumanPhysiologyComponent;
+class UStaticMesh;
+class UMaterialInterface;
+class UMaterialInstanceDynamic;
+class UPointLightComponent;
+class UStaticMeshComponent;
+class USkeletalMeshComponent;
+class UPoseableMeshComponent;
+class UAnimSequence;
+class SLabView;
+class SScrollBox;
+
+UCLASS()
+class ALabPlayerController : public APlayerController
+{
+    GENERATED_BODY()
+public:
+    ALabPlayerController() { bShouldPerformFullTickWhenPaused = true; }
+};
+
+UCLASS()
+class APhysiologyLabGameMode : public AGameModeBase
+{
+    GENERATED_BODY()
+
+public:
+    APhysiologyLabGameMode();
+    virtual void StartPlay() override;
+    virtual void Tick(float DeltaSeconds) override;
+    virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
+
+private:
+    friend class SLabView;
+    struct FHighlight
+    {
+        UPointLightComponent* Glow;
+        USkeletalMeshComponent* Skin;
+        UMaterialInstanceDynamic* Material;
+    };
+    struct FSubject
+    {
+        ASkeletalMeshActor* Actor = nullptr;
+        UPoseableMeshComponent* SeatedPose = nullptr;
+        UStaticMeshComponent* Airbag = nullptr;
+        TArray<FHighlight> Highlights;
+        UHumanPhysiologyComponent* Body = nullptr;
+        AActor* Apparatus = nullptr;
+        FVector Origin;
+        bool bReleased = false;
+        bool bContact = false;
+        FName HitBone;
+        double ContactTime = 0.0;
+        double MaxImpulse = 0.0;
+        double ContactSpeed = 0.0;
+    };
+    FSubject Subjects[2];
+    UPROPERTY() TObjectPtr<ACameraActor> Camera;
+    UPROPERTY() TObjectPtr<UStaticMesh> Cube;
+    UPROPERTY() TObjectPtr<UStaticMesh> Cylinder;
+    UPROPERTY() TObjectPtr<UStaticMesh> Sphere;
+    UPROPERTY() TObjectPtr<UMaterialInterface> Finish;
+    UPROPERTY() TObjectPtr<UMaterialInterface> InjuryOverlay;
+    UPROPERTY() TObjectPtr<UAnimSequence> Idle;
+    UPROPERTY() TObjectPtr<UAnimSequence> Walk;
+    UPROPERTY() TObjectPtr<UAnimSequence> Falling;
+    UPROPERTY() TObjectPtr<UAnimSequence> Landing;
+    UPROPERTY() TObjectPtr<UAnimSequence> Jog;
+    UPROPERTY() TObjectPtr<ASkeletalMeshActor> Responder;
+    UPROPERTY() TObjectPtr<UPoseableMeshComponent> MedicPose;
+    UPROPERTY() TObjectPtr<UStaticMeshComponent> Dressing;
+    UPROPERTY() TObjectPtr<AActor> Ground;
+    TSharedPtr<SWidget> Overlay;
+    TSharedPtr<SScrollBox> Readout;
+    int32 CaseIndex = 0;
+    int32 Selected = 1;
+    bool bWide = false;
+    bool bShowStats = false;
+    bool bShowPins = true;
+    bool bRunning = false;
+    bool bStarted = false;
+    bool bSlow = false;
+    bool bResponding = false;
+    bool bAutoMedic = false;
+    bool bAutoSent = false;
+    double SceneSeconds = 0.0;
+    double CareSeconds = 0.0;
+    double ResponseDelay = 0.0;
+    double ClinicalRate = 1.0;
+    double Yaw = -24.0;
+    double Pitch = 13.0;
+    double Zoom = 1.0;
+    FVector Pan = FVector::ZeroVector;
+    FVector2D ViewSize = FVector2D(1200, 750);
+    double PanelWidth = 352.0;
+    FVector Focus;
+    FLabSettings Settings;
+    FLabCase Scenario = {};
+    FLabImpact Impact;
+    ELabCareStage CareStage = ELabCareStage::FirstAid;
+    FString PatientText[2];
+    FString CareFeedback;
+    FName CareBone;
+    int32 CareId = 0;
+    void BuildStage();
+    void CreateMannequins();
+    void PrepareApparatus(FSubject& Subject);
+    UStaticMeshComponent* AddShape(AActor& Parent, UStaticMesh* Mesh, FVector Position, FVector Dimensions,
+        FLinearColor Color, FRotator Rotation = FRotator::ZeroRotator);
+    void SetClip(USkeletalMeshComponent& Mesh, UAnimSequence* Clip, bool bLoop = true);
+    void PoseScene(FSubject& Subject);
+    void PoseRider(FSubject& Subject, double SinceContact);
+    void Release(FSubject& Subject, FVector Velocity, FVector Spin);
+    void Contact(FSubject& Subject, FName Bone, double Speed);
+    UFUNCTION()
+    void BodyHit(UPrimitiveComponent* HitComponent, AActor* OtherActor, UPrimitiveComponent* OtherComp,
+        FVector NormalImpulse, const FHitResult& Hit);
+    void ConnectViewport();
+    void LoadCase(int32 Index);
+    void Run(bool bPlay);
+    void Replay();
+    void StepTime(double Seconds);
+    void RefreshPatients();
+    void UpdateGlows();
+    FHighlight MakeHighlight(FSubject& Subject);
+    void Dispatch(ELabCareStage Stage);
+    void AnimateMedic(double Seconds);
+    void FinishCare();
+    void AimCamera(bool bSnap = false);
+    void Select(int32 Index, bool bBoth = false);
+    FVector InjuryPoint(int32 Index, const FLabInjury& Injury) const;
+    bool CanTreat() const;
+    FString Phase() const;
+    FString Summary() const;
+    FString Findings() const;
+    FString SettingText() const;
+    FString ImpactText() const;
+    TSharedRef<SWidget> BuildOverlay();
+};

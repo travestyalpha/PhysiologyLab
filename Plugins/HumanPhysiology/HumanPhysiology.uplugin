@@ -1,0 +1,16 @@
+{
+  "FileVersion": 3,
+  "Version": 1,
+  "VersionName": "0.1.0",
+  "FriendlyName": "Human Physiology",
+  "Description": "Injury, circulation and recovery simulation for human or humanoid Actors.",
+  "Category": "Gameplay",
+  "CanContainContent": false,
+  "Modules": [
+    {
+      "Name": "HumanPhysiology",
+      "Type": "Runtime",
+      "LoadingPhase": "Default"
+    }
+  ]
+}
