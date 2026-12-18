@@ -41,4 +41,4 @@ Copy `Plugins/HumanPhysiology` from a source checkout into the Plugins directory
 
 The baseline includes [three component tests](Plugins/HumanPhysiology/Source/HumanPhysiology/Private/Tests/HumanPhysiologyTests.cpp) and [four comparison tests](Source/PhysiologyLab/PhysiologyLabTests.cpp). Setup runs both groups. They check software behaviour. Independent real-world comparisons remain future work.
 
-Keep generated and vendor files out of commits. Review staged configuration carefully, especially if the editor adds device settings. Include the incident, settings, build version and reproducible steps with a bug report. Use synthetic cases only.
+Keep generated and vendor files out of commits. Setup creates a local, ignored `Config/DefaultEngine.ini` because Unreal can add device credentials at startup. Edit the [clean map template](Setup/DefaultEngine.ini.example) for shared defaults. Existing local settings are preserved on reruns. Include the incident, settings, build version and reproducible steps with a bug report. Use synthetic cases only.

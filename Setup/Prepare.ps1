@@ -33,6 +33,10 @@ foreach ($rel in $files) {
     }
 }
 Write-Host "Verified $($files.Count) local mannequin assets."
+$maps = Join-Path $root 'Config\DefaultEngine.ini'
+if (!(Test-Path -LiteralPath $maps)) {
+    Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'DefaultEngine.ini.example') -Destination $maps
+}
 $logs = Join-Path $root 'Saved\Logs'
 New-Item -ItemType Directory -Path $logs -Force | Out-Null
 Push-Location -LiteralPath $root

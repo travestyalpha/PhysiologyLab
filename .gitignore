@@ -28,7 +28,6 @@ Previews/
 .env*
 __pycache__/
 *.pyc
-# Unreal can insert local device credentials here. Keep only the curated map settings tracked.
+# Unreal writes a device token at startup. Setup generates the untracked file.
 Config/*.ini
 !Config/DefaultInput.ini
-!Config/DefaultEngine.ini
